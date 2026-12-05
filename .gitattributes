@@ -1,0 +1,11 @@
+* text=auto
+*.java text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.pem text eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.jpeg binary
+*.jpg binary
+*.cod binary
+*.jar binary

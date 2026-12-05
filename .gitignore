@@ -1,0 +1,31 @@
+# Build outputs
+music-tube/bbapp/build/
+music-tube/bbapp/dist/
+*.cod
+*.jad
+*.csl
+*.cso
+*.debug
+*.rapc
+
+# Third-party binaries/SDK (not redistributable)
+research/artifacts/*.jar
+research/artifacts/*.zip
+research/artifacts/bbsdk-7.1/
+!research/artifacts/README.md
+!research/artifacts/cacert.pem
+
+# Device reports and uploads
+music-tube/device/uploads/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# OS/IDE
+Thumbs.db
+.DS_Store
+.idea/
+*.iml
+.vscode/

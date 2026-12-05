@@ -1,0 +1,38 @@
+package org.bouncycastle.crypto;
+
+import retrotls.compat.IllegalStateException;
+
+public abstract class DefaultMultiBlockCipher
+    implements MultiBlockCipher
+{
+    protected DefaultMultiBlockCipher()
+    {
+    }
+
+    public int getMultiBlockSize()
+    {
+        return this.getBlockSize();
+    }
+
+    public int processBlocks(byte[] in, int inOff, int blockCount, byte[] out, int outOff)
+        throws DataLengthException, IllegalStateException
+    {
+        int resultLen = 0;
+        int blockSize = this.getBlockSize();
+        int len = blockCount * blockSize;
+        if (in == out)
+        {
+            in = new byte[len];
+            System.arraycopy(out, inOff, in, 0, len);
+            inOff = 0;
+        }
+        for (int i = 0; i != blockCount; i++)
+        {
+            resultLen += this.processBlock(in, inOff, out, outOff + resultLen);
+
+            inOff += blockSize;
+        }
+
+        return resultLen;
+    }
+}
