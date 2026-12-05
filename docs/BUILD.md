@@ -53,12 +53,14 @@ Useful switches:
 The script:
 
 1. Generates `musictube/bb/AppConfig.java` with the host/report flag.
-2. Compiles `compat`, `fork`, RetroTLS, music core, then the RIM UI.
-3. Builds `anchors.bin` from `cacert.pem`.
-4. Copies icons/control PNGs.
-5. Shrinks with ProGuard (no obfuscation).
-6. Fixes interface refs with `tools/fork/fix_iface_refs.py`.
-7. Packages with `rapc`, extracts sibling CODs, verifies SHA-1.
+2. Compiles `compat`, `fork`, RetroTLS and music core, then runs
+   `music-tube/tests/run-tests.ps1` and stops on any failure.
+3. Compiles the RIM UI.
+4. Builds `anchors.bin` from `cacert.pem`.
+5. Copies icons/control PNGs.
+6. Shrinks with ProGuard (no obfuscation).
+7. Fixes interface refs with `tools/fork/fix_iface_refs.py`.
+8. Packages with `rapc`, extracts sibling CODs, verifies SHA-1.
 
 Outputs:
 
@@ -71,14 +73,15 @@ music-tube/bbapp/dist/cod/       MusicTube.jad + MusicTube*.cod
 
 Change `$version` in `music-tube/bbapp/build-cod.ps1`. It is written to the JAD
 and RAPC descriptor. Keep the `0.x` scheme until the owner requests otherwise;
-the current release is `0.34`.
+the current release is `0.39`.
 
 ## Signing
 
 The current build is **unsigned**. Do not add APIs that request a RIM signature.
 If `rapc` produces `MusicTube.csl`, an API requires code signing; the build
-script intentionally fails. The known example is `MediaKeyListener`
-(`RIM Runtime API`). Hardware volume keys are therefore left to BBOS.
+script intentionally fails. The known examples are `MediaKeyListener` and
+`net.rim.device.api.system.Audio` (`RIM Runtime API`). Hardware volume keys are
+therefore left to BBOS; volume is changed from the player panel.
 
 ## Icons
 

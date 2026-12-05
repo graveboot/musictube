@@ -2,7 +2,7 @@
 
 ## Version
 
-Current release: **0.34**. Keep the `0.x` scheme unless the owner requests a
+Current release: **0.39**. Keep the `0.x` scheme unless the owner requests a
 different version. Update:
 
 1. `$version` in `music-tube/bbapp/build-cod.ps1`
@@ -49,7 +49,7 @@ size and SHA-1. Include the OTA ZIP for convenience, but keep the individual
 JAD/CODs available for hosting.
 
 ```powershell
-git tag v0.34
+git tag v0.39
 git push origin main --tags
 ```
 

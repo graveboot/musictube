@@ -1,4 +1,4 @@
-# Storage and data
+﻿# Storage and data
 
 ## Audio cache
 
@@ -13,23 +13,23 @@ file:///SDCard/musictube/cache/
 - The `cache/` directory and files are marked hidden where supported.
 - `.mta` avoids the native media library, which indexes known audio extensions
   (`.aac`, `.mp3`, ...).
-- `PartDataSource` tells MMAPI the content is `audio/aac`; the extension is not
+- `TrackDataSource` tells MMAPI the content is `audio/aac`; the extension is not
   used for decoding.
 
 ## Cleanup lifecycle
 
-- After a part has finished and the player has moved on, the part two positions
-  back is deleted.
+- Parts are kept for the whole track because one Player reads them through a
+  single continuous stream. Deleting a part mid-play would break that stream.
 - On `stopPlayback`/track change/end of queue, all parts for the track are
   deleted.
 - At launch, both store and SDCard `musictube/` roots are cleaned, including the
   old leaked `<id>.pN.aac` files.
 - `ensureDir()` also cleans the selected cache before a new producer starts.
-- The producer may be two or more parts ahead; exactly one next part is held as
-  a prefetched Player.
 
-Deleting parts two-back keeps storage bounded but makes backward seeking across
-deleted parts impossible. See [PLAYBACK.md](PLAYBACK.md).
+A track therefore peaks at its full ADTS size, roughly the audio bitrate times
+its duration (about 5-10 MB for a normal song). Backward seeking inside the
+current track always works because no part is removed early. See
+[PLAYBACK.md](PLAYBACK.md).
 
 ## RMS stores
 
@@ -64,7 +64,7 @@ There is not enough free memory on the file system to complete this action
 Causes and fixes:
 
 - leaked old `.aac` parts -> launch cleanup and `.mta` conversion
-- too many parts alive -> two-back deletion and one prefetched Player
+- a long track keeps all of its ADTS parts until stop/end; free space if needed
 - SD card removed/full -> the app falls back to `store`; free space or reinsert
 - failed cleanup of a missing root -> logged as `cleanup failed`, harmless
 

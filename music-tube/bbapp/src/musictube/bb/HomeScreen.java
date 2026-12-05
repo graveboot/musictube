@@ -8,6 +8,7 @@ import net.rim.device.api.ui.Field;
 import net.rim.device.api.ui.FieldChangeListener;
 import net.rim.device.api.ui.Font;
 import net.rim.device.api.ui.Graphics;
+import net.rim.device.api.ui.Keypad;
 import net.rim.device.api.ui.MenuItem;
 import net.rim.device.api.ui.Screen;
 import net.rim.device.api.ui.UiApplication;
@@ -176,6 +177,21 @@ public final class HomeScreen extends DarkScreen
             return false;
         }
         return super.onClose();
+    }
+
+    protected boolean keyDown(int keycode, int time)
+    {
+        if (keycode == Keypad.KEY_VOLUME_UP)
+        {
+            app.adjustVolume(10);
+            return true;
+        }
+        if (keycode == Keypad.KEY_VOLUME_DOWN)
+        {
+            app.adjustVolume(-10);
+            return true;
+        }
+        return super.keyDown(keycode, time);
     }
 
     protected void onUiEngineAttached(boolean attached)

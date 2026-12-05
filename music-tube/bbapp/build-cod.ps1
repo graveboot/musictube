@@ -79,6 +79,10 @@ Ecj ($strict + @("-cp", $classes) + (Sources "api\src") +
     (Sources "crypto\src") + (Sources "x509\src") + (Sources "core\src") +
     (Sources "music-tube\core\src")) "modules"
 
+Write-Host "unit tests..."
+powershell -ExecutionPolicy Bypass -File (Join-Path $root "music-tube\tests\run-tests.ps1") -Classes $classes -Jdk $jdk
+if ($LASTEXITCODE -ne 0) { throw "unit tests failed" }
+
 Write-Host "native shell (RIM + music-tube bbapp)..."
 Ecj ($native + @($gen) + (Sources "music-tube\bbapp\src")) "bbapp"
 
@@ -116,7 +120,7 @@ $fixed = Join-Path $out "input.jar"
 & python (Join-Path $root "tools\fork\fix_iface_refs.py") $shrunk $fixed
 if ($LASTEXITCODE -ne 0) { throw "interface ref fix failed" }
 
-$version = "0.34"
+$version = "0.39"
 $codename = "MusicTube"
 $rapcFile = Join-Path $out "$codename.rapc"
 @"
@@ -167,6 +171,11 @@ Copy-Item (Join-Path $out "$codename.jad") $dist
 Write-Host ""
 Write-Host "serve:  python music-tube\device\serve.py 8000 music-tube\bbapp\dist"
 Write-Host "install: http://${PcHost}:8000/cod/$codename.jad"
+
+
+
+
+
 
 
 

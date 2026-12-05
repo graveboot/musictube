@@ -16,9 +16,9 @@ Read these first:
   `ApplicationManager` launch APIs or anything that generates `MusicTube.csl`.
 - **480x360 target.** The layout is built and tested for the 9720's 480x360
   screen. Other BBOS 7.1 devices/resolutions may need layout changes.
-- **One prefetched Player.** BBOS rejects a third media session.
-- **One extra prefetch is enough.** The producer may be several parts ahead on
-  disk; do not add a second Player.
+- **One Player per track.** All parts are joined by `PartStream` behind a single
+  `TrackDataSource`. Never go back to one Player per part: stopping and starting
+  a media session at every part is what caused the audible gaps.
 - **`.mta` cache parts.** Never write `.aac` parts back into the media library.
 - **Dark every surface.** Screen + main manager + every row/field.
 - **No launch auto-search.** Cached rows stay until the user acts.
@@ -35,7 +35,8 @@ Read these first:
 | History | `HistoryScreen.java`, `PlayHistory.java` |
 | Dark helpers | `DarkScreen.java`, `DarkRow.java`, `DarkColumn.java` |
 | Images | `ArtworkLoader.java`, `assets/*.png` |
-| Media core | `music-tube/core/src/**` |
+| Media core | `music-tube/core/src/**` (PartStream, SeekMath, RangeFetcher) |
+| Tests | `music-tube/tests/src/**` |
 | TLS | `api/`, `crypto/`, `x509/`, `core/`, `compat/`, `fork/` |
 
 If a task spans several of these, use separate agents with exclusive file
@@ -58,9 +59,10 @@ at once.
 - `super.paintBackground` can clear to the theme; do not call it after a custom
   fill.
 - Custom fields need empty `drawFocus`.
-- `Player.getDuration()` may be 0 with a `DataSource`; use the ADTS frame
-  fallback.
-- `Player.setMediaTime` uses **microseconds**.
+- `Player.getDuration()` may be 0 with a `DataSource`; use the resolver duration.
+- `Player.setMediaTime` uses **microseconds**, but BBOS ignores it when the
+  stream length is unknown. Seek by rebuilding the player at a part and byte
+  offset instead (`SeekMath` + `TrackDataSource`).
 - Report uploads are best-effort; never block playback on them.
 
 ## Build and verify
@@ -70,9 +72,11 @@ $env:RETROTLS_JDK = "C:\path\to\jdk-21"
 .\music-tube\bbapp\build-cod.ps1 -PcHost 192.168.1.10
 ```
 
-A correct build ends with:
+The build runs `music-tube/tests/run-tests.ps1` before packaging and stops on
+any failure. A correct build ends with:
 
 ```
+tests passed: 90, failed: 0
 MusicTube.cod ... OK
 CSL ABSENT
 MIDlet-Version: 0.x
@@ -104,8 +108,10 @@ Useful evidence lines:
 ui: home 480x360
 ui: list 480x218 ...
 player: view 480x360
-prefetch 1/1
-playing part 2 (prefetched)
+player ready in 1438 ms
+playing continuous stream
+seek: 120000 ms -> part 4 +11929 ms, byte 194331
+seek ready
 ```
 
 Do not put device uploads, screenshots, CODs, JARs or the RIM SDK into git.
@@ -130,7 +136,7 @@ Do not put device uploads, screenshots, CODs, JARs or the RIM SDK into git.
 
 Update `$version` in `music-tube/bbapp/build-cod.ps1` and
 [CHANGELOG.md](../CHANGELOG.md). Keep the `0.x` scheme unless the owner asks
-otherwise. Current: `0.34`.
+otherwise. Current: `0.39`.
 
 ## Before committing
 

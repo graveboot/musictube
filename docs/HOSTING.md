@@ -38,7 +38,7 @@ MusicTube-1.cod ... MusicTube-11.cod
 ```
 
 They are parts of one app, not alternatives. The JAD contains the size and
-SHA-1 of each sibling. `MusicTube-0.34-http-hosting.zip` contains them plus an
+SHA-1 of each sibling. `MusicTube-0.39-http-hosting.zip` contains them plus an
 `index.html` and Apache `.htaccess`.
 
 ## Working host: Surge.sh

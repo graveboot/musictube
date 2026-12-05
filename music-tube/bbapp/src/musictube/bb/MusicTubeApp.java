@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Enumeration;
-import java.util.Hashtable;
 import java.util.Vector;
 
 import javax.microedition.io.Connector;
@@ -20,6 +19,8 @@ import net.rim.device.api.system.Display;
 import net.rim.device.api.ui.UiApplication;
 
 import musictube.core.media.Fmp4ToAdts;
+import musictube.core.media.PartQueue;
+import musictube.core.media.SeekMath;
 import musictube.core.model.StreamInfo;
 import musictube.core.model.Track;
 import musictube.core.net.HttpTransport;
@@ -78,23 +79,12 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
     private volatile boolean paused;
     private int playItag = 140;
     private ChunkProducer producer;
-    private int playIndex;
-    private boolean advancing;
-    private boolean advancePending;
-    private boolean prefetching;
-    private String prefetchFailedUrl;
-    private boolean prefetchLimitLogged;
     private volatile long playbackGen;
+    private long seekGen;
+    private long seekBaseMs;
     private boolean playReported;
-    private long partOffsetMs;
-    private long partDurationMs;
-    private long pendingSeekMs = -1;
-    // BBOS allows only one extra prefetched Player next to the playing one;
-    // a third concurrent media session returns "Null Streaming Session".
-    private final Player[] prefetched = new Player[1];
-    private final String[] prefetchedUrls = new String[1];
-    private final Hashtable partDurations = new Hashtable();
     private int volumeLevel = 100;
+    private boolean volumeInitialized;
 
     public static void main(String[] args)
     {
@@ -138,10 +128,8 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
         PlayHistory.add(track);
         final long gen = ++playbackGen;
         playReported = false;
-        playIndex = 0;
-        partOffsetMs = 0;
-        partDurationMs = 0;
-        pendingSeekMs = -1;
+        seekBaseMs = 0;
+        seekGen++;
         paused = false;
         worker = new Thread()
         {
@@ -264,6 +252,7 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
             next = 100;
         }
         volumeLevel = next;
+        volumeInitialized = true;
         if (player != null)
         {
             try
@@ -278,6 +267,7 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
             {
             }
         }
+        line("volume: " + volumeLevel);
         setStatus("Volume " + volumeLevel + "%");
     }
 
@@ -326,47 +316,21 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
         }
     }
 
-    /** Follows the OS volume, e.g. when a volume-key change never reaches our listener. */
-    public void syncVolume()
-    {
-        Player p = player;
-        if (p == null)
-        {
-            return;
-        }
-        try
-        {
-            VolumeControl vc = (VolumeControl)p.getControl("VolumeControl");
-            if (vc != null)
-            {
-                int level = vc.getLevel();
-                if (level >= 0 && level <= 100)
-                {
-                    volumeLevel = level;
-                }
-            }
-        }
-        catch (Throwable ignored)
-        {
-        }
-    }
-
     public long positionMs()
     {
-        syncVolume();
         Player p = player;
         if (p == null)
         {
-            return 0;
+            return seekBaseMs;
         }
         try
         {
             long value = p.getMediaTime();
-            return partOffsetMs + (value < 0 ? 0 : value / 1000);
+            return seekBaseMs + (value < 0 ? 0 : value / 1000);
         }
         catch (Throwable t)
         {
-            return 0;
+            return seekBaseMs;
         }
     }
 
@@ -383,7 +347,10 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
             try
             {
                 long value = p.getDuration();
-                return partOffsetMs + (value < 0 ? 0 : value / 1000);
+                if (value > 0)
+                {
+                    return value / 1000;
+                }
             }
             catch (Throwable ignored)
             {
@@ -393,15 +360,15 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
     }
 
     /**
-     * Jumps to ms. Parts are separate media files: a seek inside the current
-     * part is a plain setMediaTime, anything else re-opens the part that holds
-     * the target and applies the offset once it is the playing player.
+     * Seeks by rebuilding the player at the part and byte offset that matches
+     * the target time. BBOS ignores setMediaTime on a stream whose final length
+     * is unknown, so a byte offset is the reliable path. The new session keeps
+     * reading all later parts continuously, so there is still no part gap.
      */
     public void seekTo(long ms)
     {
         ChunkProducer p = producer;
-        Player cur = player;
-        if (p == null || cur == null)
+        if (p == null)
         {
             return;
         }
@@ -410,58 +377,33 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
         {
             ms = 0;
         }
-        if (duration > 0 && ms > duration)
+        if (duration > 1000 && ms >= duration)
         {
-            ms = duration;
+            ms = duration - 1000;
         }
-        int target = -1;
-        long partStart = 0;
-        long within = 0;
+
+        int count;
         synchronized (p)
         {
-            long acc = 0;
-            long lastStart = 0;
-            int count = p.parts.size();
-            for (int i = 0; i < count; i++)
-            {
-                String path = (String)p.parts.elementAt(i);
-                Long saved = (Long)partDurations.get(path);
-                long partMs = saved == null ? 0 : saved.longValue();
-                if (ms < acc + partMs)
-                {
-                    target = i;
-                    partStart = acc;
-                    within = ms - acc;
-                    break;
-                }
-                lastStart = acc;
-                acc += partMs;
-            }
-            if (target < 0 && count > 0)
-            {
-                // Past every produced part: clamp to the end of the last one.
-                target = count - 1;
-                partStart = lastStart;
-                within = acc - lastStart;
-            }
+            count = p.parts.size();
         }
-        if (target < 0)
+        long[] durations = new long[count];
+        long[] sizes = new long[count];
+        for (int i = 0; i < count; i++)
+        {
+            durations[i] = p.partDurationMs(i);
+            sizes[i] = p.partSize(i);
+        }
+        SeekMath.Target located = SeekMath.locate(durations, sizes, ms);
+        if (located == null)
         {
             return;
         }
-        if (target == playIndex - 1)
-        {
-            try
-            {
-                cur.setMediaTime(within * 1000);
-            }
-            catch (Throwable t)
-            {
-                line("seek failed: " + describe(t));
-            }
-            partOffsetMs = partStart;
-            return;
-        }
+        final int startPart = located.part;
+        final long startByte = located.byteOffset;
+        final long baseMs = located.partStartMs + located.withinMs;
+        final long gen = ++seekGen;
+        final ChunkProducer source = p;
         synchronized (this)
         {
             if (producer != p)
@@ -469,18 +411,36 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
                 return;
             }
             stopPlayer();
-            closePrefetched();
-            playIndex = target;
-            partOffsetMs = partStart;
-            partDurationMs = 0;
-            pendingSeekMs = within;
+            seekBaseMs = baseMs;
         }
-        line("seek to part " + (target + 1) + " +" + within + " ms");
+        line("seek: " + ms + " ms -> part " + (startPart + 1) + " +" +
+            located.withinMs + " ms, byte " + startByte);
+        setStatus("Seeking...");
         new Thread()
         {
             public void run()
             {
-                playNext();
+                try
+                {
+                    Player np = createTrackPlayer(source, startPart, startByte);
+                    synchronized (MusicTubeApp.this)
+                    {
+                        if (producer != source || gen != seekGen)
+                        {
+                            closeQuietly(np);
+                            return;
+                        }
+                        player = np;
+                        paused = false;
+                    }
+                    setStatus("Playing");
+                    line("seek ready");
+                }
+                catch (Throwable t)
+                {
+                    line("seek failed: " + describe(t));
+                    setStatus("Seek failed");
+                }
             }
         }.start();
     }
@@ -524,23 +484,6 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
     public void reportUi(String tag)
     {
         uploadReport(tag);
-    }
-
-    /** Number of prefetched part players currently ready (0..1). */
-    public String prefetchSummary()
-    {
-        int count = 0;
-        synchronized (this)
-        {
-            for (int i = 0; i < prefetched.length; i++)
-            {
-                if (prefetched[i] != null)
-                {
-                    count++;
-                }
-            }
-        }
-        return count + "/" + prefetched.length;
     }
 
     /** Removes old leaked media files from both possible roots at startup. */
@@ -639,10 +582,23 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
             {
                 throw new IOException("no playable chunks");
             }
-            playIndex = 0;
-            playNext();
+            long tPlay = System.currentTimeMillis();
+            Player built = createTrackPlayer(mine, 0, 0);
+            line("player ready in " + (System.currentTimeMillis() - tPlay) + " ms");
+            synchronized (this)
+            {
+                if (producer != mine || gen != playbackGen)
+                {
+                    closeQuietly(built);
+                    line("stale player dropped");
+                    return;
+                }
+                player = built;
+            }
+            paused = false;
             setStatus("Playing");
-            uploadReport("start");
+            line("playing continuous stream");
+            schedulePlayReport();
         }
         catch (Throwable t)
         {
@@ -717,45 +673,48 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
         }
     }
 
-    private Player createPartPlayer(String path) throws Exception
+    /**
+     * Builds one Player over the whole track. All parts are behind a single
+     * DataSource, so part boundaries are invisible to the media session.
+     */
+    private Player createTrackPlayer(PartQueue queue, int startPart,
+        long startByte) throws Exception
     {
-        try
-        {
-            return Manager.createPlayer(new PartDataSource(path));
-        }
-        catch (Throwable first)
-        {
-            line("datasource failed, stream fallback: " + describe(first));
-            byte[] data = readFile(path);
-            return Manager.createPlayer(new java.io.ByteArrayInputStream(data), "audio/aac");
-        }
+        TrackDataSource source = new TrackDataSource(queue, startPart, startByte);
+        Player p = Manager.createPlayer(source);
+        p.addPlayerListener(this);
+        p.realize();
+        p.prefetch();
+        applyVolume(p);
+        p.start();
+        return p;
     }
 
-    private static byte[] readFile(String path) throws IOException
+    private void applyVolume(Player p)
     {
-        FileConnection f = (FileConnection)Connector.open(path, Connector.READ);
         try
         {
-            InputStream in = f.openInputStream();
-            try
+            VolumeControl volume = (VolumeControl)p.getControl("VolumeControl");
+            if (volume == null)
             {
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buffer = new byte[8192];
-                int n;
-                while ((n = in.read(buffer)) > 0)
+                line("volume: no VolumeControl");
+                return;
+            }
+            if (!volumeInitialized)
+            {
+                int level = volume.getLevel();
+                if (level >= 0 && level <= 100)
                 {
-                    out.write(buffer, 0, n);
+                    volumeLevel = level;
                 }
-                return out.toByteArray();
+                volumeInitialized = true;
             }
-            finally
-            {
-                try { in.close(); } catch (Throwable ignored) { }
-            }
+            volume.setLevel(volumeLevel);
+            line("volume applied: " + volumeLevel);
         }
-        finally
+        catch (Throwable t)
         {
-            try { f.close(); } catch (Throwable ignored) { }
+            line("volume failed: " + describe(t));
         }
     }
 
@@ -793,258 +752,37 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
         return (long)frames * 1024L * 1000L / SAMPLE_RATES[freqIndex];
     }
 
-    /** Plays the next produced chunk, waiting for the producer if necessary. */
-    private void playNext()
-    {
-        synchronized (this)
-        {
-            if (advancing)
-            {
-                advancePending = true;
-                line("advance re-entry ignored");
-                return;
-            }
-            advancing = true;
-        }
-        try
-        {
-            playNextInternal();
-        }
-        catch (IllegalMonitorStateException e)
-        {
-            line("advance monitor: " + describe(e));
-            synchronized (this)
-            {
-                advancePending = true;
-            }
-        }
-        catch (Throwable t)
-        {
-            line("advance failed: " + describe(t));
-            synchronized (this)
-            {
-                advancePending = true;
-            }
-        }
-        finally
-        {
-            boolean again;
-            synchronized (this)
-            {
-                advancing = false;
-                again = advancePending;
-                advancePending = false;
-            }
-            if (again)
-            {
-                retryAdvance();
-            }
-        }
-    }
-
-    /** Re-runs playNext only if nothing is playing; avoids skipping a part. */
-    private void retryAdvance()
-    {
-        new Thread()
-        {
-            public void run()
-            {
-                try
-                {
-                    Thread.sleep(150);
-                }
-                catch (InterruptedException ignored)
-                {
-                }
-                boolean needed;
-                synchronized (MusicTubeApp.this)
-                {
-                    needed = producer != null && player == null;
-                }
-                if (needed)
-                {
-                    playNext();
-                }
-            }
-        }.start();
-    }
-
-    private void playNextInternal()
+    /**
+     * Called when the single track player reaches end of media. The track is one
+     * continuous stream, so this only happens after the whole song is played.
+     */
+    private void advanceTrack()
     {
         ChunkProducer p = producer;
         if (p == null)
         {
             return;
         }
-        partOffsetMs += partDurationMs;
-        partDurationMs = 0;
-        String url;
-        synchronized (p)
+        if (queue != null && queueIndex + 1 < queue.size())
         {
-            while (playIndex >= p.parts.size() && !p.done && p.error == null &&
-                producer == p)
-            {
-                try
-                {
-                    p.wait();
-                }
-                catch (InterruptedException ignored)
-                {
-                }
-            }
-            if (producer != p)
-            {
-                line("stale advance dropped");
-                return;
-            }
-            if (p.error != null)
-            {
-                line("playback failed: " + p.error);
-                setStatus("Playback failed");
-                producer = null;
-                stopPlayer();
-                closePrefetched();
-                deleteParts(p);
-                partDurations.clear();
-                uploadReport("fail");
-                return;
-            }
-            if (playIndex >= p.parts.size())
-            {
-                if (queue != null && queueIndex + 1 < queue.size())
-                {
-                    int index = queueIndex + 1;
-                    playTrack((Track)queue.elementAt(index), queue, index);
-                    return;
-                }
-                setStatus("Finished");
-                stopPlayer();
-                closePrefetched();
-                deleteParts(p);
-                producer = null;
-                uploadReport("done");
-                return;
-            }
-            url = (String)p.parts.elementAt(playIndex++);
+            int index = queueIndex + 1;
+            line("track ended, next track");
+            playTrack((Track)queue.elementAt(index), queue, index);
+            return;
         }
-        Player next = null;
-        boolean reused = false;
-        try
+        line("track ended");
+        producer = null;
+        synchronized (this)
         {
-            synchronized (this)
-            {
-                for (int i = 0; i < prefetched.length; i++)
-                {
-                    if (prefetchedUrls[i] != null && prefetched[i] != null &&
-                        prefetchedUrls[i].equals(url))
-                    {
-                        next = prefetched[i];
-                        prefetched[i] = null;
-                        prefetchedUrls[i] = null;
-                        reused = true;
-                        break;
-                    }
-                }
-            }
             stopPlayer();
-            if (producer != p)
-            {
-                closeQuietly(next);
-                line("stale advance discarded");
-                return;
-            }
-            // The part just finished is two behind the new playIndex and is no
-            // longer referenced by the prefetch slots, so it is safe to delete.
-            if (playIndex >= 2)
-            {
-                int finished = playIndex - 2;
-                if (finished < p.parts.size())
-                {
-                    deleteFileQuietly((String)p.parts.elementAt(finished));
-                    line("deleted part " + (finished + 1));
-                }
-            }
-            if (next == null)
-            {
-                next = createPartPlayer(url);
-                next.realize();
-                next.prefetch();
-            }
-            synchronized (this)
-            {
-                if (producer != p)
-                {
-                    closeQuietly(next);
-                    line("stale part dropped");
-                    return;
-                }
-                next.addPlayerListener(this);
-                long partDuration = next.getDuration();
-                if (partDuration > 0)
-                {
-                    partDurationMs = partDuration / 1000;
-                }
-                else
-                {
-                    Long saved = (Long)partDurations.get(url);
-                    partDurationMs = saved == null ? 0 : saved.longValue();
-                }
-                VolumeControl volume = (VolumeControl)next.getControl("VolumeControl");
-                if (volume != null)
-                {
-                    try
-                    {
-                        // Never force a level here: setLevel(100) at every part
-                        // start resets the user's OS volume. Follow the device.
-                        int level = volume.getLevel();
-                        if (level >= 0 && level <= 100)
-                        {
-                            volumeLevel = level;
-                        }
-                    }
-                    catch (Throwable ignored)
-                    {
-                    }
-                }
-                next.start();
-                player = next;
-                if (pendingSeekMs >= 0)
-                {
-                    try
-                    {
-                        // MMAPI media time is microseconds.
-                        next.setMediaTime(pendingSeekMs * 1000);
-                    }
-                    catch (Throwable t)
-                    {
-                        line("seek failed: " + describe(t));
-                    }
-                    pendingSeekMs = -1;
-                }
-            }
-            line("playing part " + playIndex + (reused ? " (prefetched)" : ""));
-            setStatus("Playing");
-            prefetchNext();
-            schedulePlayReport();
         }
-        catch (Throwable t)
-        {
-            if (next != null && next != player)
-            {
-                closeQuietly(next);
-            }
-            line("part " + playIndex + " failed: " + describe(t));
-            partDurationMs = 0;
-            deleteFileQuietly(url);
-            dropPrefetched(url);
-            synchronized (this)
-            {
-                advancePending = true;
-            }
-        }
+        deleteParts(p);
+        setStatus("Finished");
+        uploadReport("done");
+        playbackGen++;
     }
 
-    /** Uploads one playback report after the prefetch slot has had time to fill. */
+    /** Uploads one playback report after playback has started. */
     private void schedulePlayReport()
     {
         if (playReported)
@@ -1068,184 +806,6 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
         }.start();
     }
 
-    /**
-     * Prefetches at most one Player, for the next part only. BBOS keeps one
-     * extra media session alive beside the playing one; asking for a third
-     * returns "Null Streaming Session Returned" and burns CPU in retries.
-     * The producer keeps downloading/converting two parts ahead regardless.
-     */
-    private void prefetchNext()
-    {
-        ChunkProducer p = producer;
-        if (p == null)
-        {
-            return;
-        }
-        String url;
-        int index;
-        synchronized (p)
-        {
-            index = playIndex;
-            url = index < p.parts.size() ? (String)p.parts.elementAt(index) : null;
-        }
-        int slot;
-        synchronized (this)
-        {
-            if (producer != p)
-            {
-                line("prefetch skipped: stale producer");
-                return;
-            }
-            if (prefetching || url == null)
-            {
-                return;
-            }
-            for (int i = 0; i < prefetched.length; i++)
-            {
-                if (prefetched[i] != null)
-                {
-                    // Already one extra session; never open another.
-                    return;
-                }
-            }
-            if (isPrefetched(url))
-            {
-                return;
-            }
-            if (url.equals(prefetchFailedUrl))
-            {
-                // Hold off until playIndex moves or a new track starts; the
-                // 500 ms tick must not retry the same failing URL.
-                return;
-            }
-            if (!prefetchLimitLogged)
-            {
-                prefetchLimitLogged = true;
-                line("prefetch: one session only (BBOS limit)");
-            }
-            slot = freeSlot();
-            if (slot < 0)
-            {
-                return;
-            }
-            prefetching = true;
-            // Reserve the URL while the Player is created outside the lock.
-            prefetchedUrls[slot] = url;
-        }
-        Player created = null;
-        try
-        {
-            created = createPartPlayer(url);
-            created.realize();
-            created.prefetch();
-            boolean keep;
-            synchronized (this)
-            {
-                keep = producer == p && playIndex == index &&
-                    url.equals(prefetchedUrls[slot]);
-                if (keep)
-                {
-                    prefetched[slot] = created;
-                }
-                else
-                {
-                    prefetchedUrls[slot] = null;
-                }
-            }
-            if (!keep)
-            {
-                closeQuietly(created);
-                return;
-            }
-            line("prefetch part " + (index + 1));
-        }
-        catch (Throwable t)
-        {
-            synchronized (this)
-            {
-                if (url.equals(prefetchedUrls[slot]))
-                {
-                    prefetchedUrls[slot] = null;
-                }
-                if (producer == p)
-                {
-                    prefetchFailedUrl = url;
-                }
-            }
-            closeQuietly(created);
-            line("prefetch deferred: " + describe(t));
-        }
-        finally
-        {
-            synchronized (this)
-            {
-                prefetching = false;
-            }
-        }
-    }
-
-    private boolean isPrefetched(String url)
-    {
-        for (int i = 0; i < prefetchedUrls.length; i++)
-        {
-            if (url.equals(prefetchedUrls[i]))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Closes and forgets a prefetched player for a part that cannot be used. */
-    private void dropPrefetched(String url)
-    {
-        if (url == null)
-        {
-            return;
-        }
-        synchronized (this)
-        {
-            for (int i = 0; i < prefetched.length; i++)
-            {
-                if (url.equals(prefetchedUrls[i]))
-                {
-                    Player old = prefetched[i];
-                    prefetched[i] = null;
-                    prefetchedUrls[i] = null;
-                    closeQuietly(old);
-                }
-            }
-        }
-    }
-
-    private int freeSlot()
-    {
-        for (int i = 0; i < prefetched.length; i++)
-        {
-            if (prefetched[i] == null)
-            {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    public void ensurePrefetch()
-    {
-        prefetchNext();
-    }
-
-    private synchronized void closePrefetched()
-    {
-        for (int i = 0; i < prefetched.length; i++)
-        {
-            Player p = prefetched[i];
-            prefetched[i] = null;
-            prefetchedUrls[i] = null;
-            closeQuietly(p);
-        }
-    }
-
     private void closeQuietly(Player p)
     {
         if (p == null)
@@ -1262,15 +822,22 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
 
     public void playerUpdate(Player p, String event, Object data)
     {
-        boolean ended = PlayerListener.END_OF_MEDIA.equals(event);
-        boolean error = PlayerListener.ERROR.equals(event);
-        if (!ended && !error)
-        {
-            return;
-        }
-        if (error)
+        if (PlayerListener.ERROR.equals(event))
         {
             line("player error: " + data);
+            synchronized (this)
+            {
+                if (p == player)
+                {
+                    setStatus("Playback error");
+                    uploadReport("fail");
+                }
+            }
+            return;
+        }
+        if (!PlayerListener.END_OF_MEDIA.equals(event))
+        {
+            return;
         }
         synchronized (this)
         {
@@ -1280,13 +847,14 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
                 return;
             }
         }
+        line("end of media");
         new Thread()
         {
             public void run()
             {
                 try
                 {
-                    playNext();
+                    advanceTrack();
                 }
                 catch (IllegalMonitorStateException e)
                 {
@@ -1315,11 +883,9 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
         }
         synchronized (this)
         {
-            playIndex = 0;
-            pendingSeekMs = -1;
-            prefetchFailedUrl = null;
+            seekBaseMs = 0;
+            seekGen++;
             stopPlayer();
-            closePrefetched();
         }
         final ChunkProducer dead = p;
         if (dead != null)
@@ -1332,7 +898,6 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
                 }
             }.start();
         }
-        partDurations.clear();
         setStatus("Stopped");
     }
 
@@ -1356,7 +921,6 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
         {
             return;
         }
-        partDurations.remove(url);
         FileConnection file = null;
         try
         {
@@ -1395,6 +959,8 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
                 count++;
             }
             p.parts.removeAllElements();
+            p.sizes.removeAllElements();
+            p.durations.removeAllElements();
         }
         if (count > 0)
         {
@@ -1458,13 +1024,15 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
     }
 
     /** Downloads and converts the fMP4 in fragment-sized pieces. */
-    private final class ChunkProducer implements Runnable
+    private final class ChunkProducer implements Runnable, PartQueue
     {
         private final StreamInfo info;
         private final HttpTransport transport;
         private final String dir;
         private final String id;
         final Vector parts = new Vector();
+        final Vector sizes = new Vector();
+        final Vector durations = new Vector();
         boolean done;
         String error;
         volatile boolean stop;
@@ -1475,6 +1043,73 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
             this.transport = transport;
             this.dir = dir;
             this.id = id;
+        }
+
+        public int partCount()
+        {
+            synchronized (this)
+            {
+                return parts.size();
+            }
+        }
+
+        public String partAt(int index)
+        {
+            synchronized (this)
+            {
+                return index >= 0 && index < parts.size() ?
+                    (String)parts.elementAt(index) : null;
+            }
+        }
+
+        public long partSize(int index)
+        {
+            synchronized (this)
+            {
+                return index >= 0 && index < sizes.size() ?
+                    ((Long)sizes.elementAt(index)).longValue() : -1L;
+            }
+        }
+
+        public long partDurationMs(int index)
+        {
+            synchronized (this)
+            {
+                return index >= 0 && index < durations.size() ?
+                    ((Long)durations.elementAt(index)).longValue() : 0L;
+            }
+        }
+
+        public boolean isStopped()
+        {
+            return stop;
+        }
+
+        public boolean isDone()
+        {
+            synchronized (this)
+            {
+                return done;
+            }
+        }
+
+        public String error()
+        {
+            synchronized (this)
+            {
+                return error;
+            }
+        }
+
+        public void awaitPart(int index) throws InterruptedException
+        {
+            synchronized (this)
+            {
+                while (index >= parts.size() && !done && error == null && !stop)
+                {
+                    wait();
+                }
+            }
         }
 
         public void run()
@@ -1538,12 +1173,14 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
                                 break;
                             }
                             writeFile(part, partData);
-                            partDurations.put(part, new Long(partMs));
+                            sizes.addElement(new Long(partData.length));
+                            durations.addElement(new Long(partMs));
                             parts.addElement(part);
                             notifyAll();
                         }
-                        line("part " + (index + 1) + ": " + adts.size() +
-                            " bytes, next offset " + (offset + consumed));
+                        line("part " + (index + 1) + ": " + partData.length +
+                            " bytes, " + partMs + " ms, next offset " +
+                            (offset + consumed));
                         offset += consumed;
                         index++;
                         produced = true;

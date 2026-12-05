@@ -5,6 +5,7 @@ import net.rim.device.api.system.Display;
 import net.rim.device.api.ui.Field;
 import net.rim.device.api.ui.Font;
 import net.rim.device.api.ui.Graphics;
+import net.rim.device.api.ui.Keypad;
 import net.rim.device.api.ui.MenuItem;
 import net.rim.device.api.ui.TouchEvent;
 import net.rim.device.api.ui.UiApplication;
@@ -37,6 +38,9 @@ public final class PlayerScreen extends MainScreen
     private static final int STEP = BUTTON + GAP; // 48
     private static final int ROW = BUTTON * 6 + GAP * 5; // 280
     private static final int BUTTONS = 6;
+    private static final int VOL_BUTTON = 26;
+    private static final int VOL_HEIGHT = 22;
+    private static final int VOL_BAR = 60;
 
     private final MusicTubeApp app;
     private final NowPlayingView view;
@@ -99,6 +103,23 @@ public final class PlayerScreen extends MainScreen
         return true;
     }
 
+    protected boolean keyDown(int keycode, int time)
+    {
+        if (keycode == Keypad.KEY_VOLUME_UP)
+        {
+            app.adjustVolume(10);
+            view.refresh();
+            return true;
+        }
+        if (keycode == Keypad.KEY_VOLUME_DOWN)
+        {
+            app.adjustVolume(-10);
+            view.refresh();
+            return true;
+        }
+        return super.keyDown(keycode, time);
+    }
+
     protected boolean keyChar(char key, int status, int time)
     {
         if (key == ' ' || key == '\n' || key == '\r')
@@ -129,7 +150,7 @@ public final class PlayerScreen extends MainScreen
                     app.uiLine("player: title " + (track == null ? "none" : track.title));
                     app.uiLine("player: duration " + app.durationMs() +
                         " pos " + app.positionMs());
-                    app.uiLine("player: prefetch " + app.prefetchSummary());
+                    app.uiLine("player: volume " + app.volumeLevel());
                     app.reportUi("player");
                 }
             });
@@ -165,13 +186,6 @@ public final class PlayerScreen extends MainScreen
                                 PlayerScreen.this.view.refresh();
                             }
                         });
-                        try
-                        {
-                            PlayerScreen.this.app.ensurePrefetch();
-                        }
-                        catch (Throwable ignored)
-                        {
-                        }
                     }
                 }
                 finally
@@ -195,6 +209,8 @@ public final class PlayerScreen extends MainScreen
         private final Bitmap stopIcon = loadIcon("stop.png");
         private int pressed = -1;
         private boolean gestureActive;
+        private int volumePress;
+        private boolean volumeMode;
         private int selected = 2; // play/pause
         private boolean seekMode;
         private String requestedCover;
@@ -397,9 +413,21 @@ public final class PlayerScreen extends MainScreen
                     }
                 }
                 g.setFont(smallFont);
-                g.setColor(seekMode ? ACCENT : DIM);
-                g.drawText(seekMode ? "\u25c0 \u25b6 seek 10s" : "tap bar / \u2191 to seek",
-                    metaX, barTop + 22);
+                String hint;
+                if (volumeMode)
+                {
+                    hint = "\u25c0 \u25b6 volume " + app.volumeLevel() + "%";
+                }
+                else if (seekMode)
+                {
+                    hint = "\u25c0 \u25b6 seek 10s";
+                }
+                else
+                {
+                    hint = "tap bar / \u2191 to seek";
+                }
+                g.setColor((volumeMode || seekMode) ? ACCENT : DIM);
+                g.drawText(hint, metaX, barTop + 22);
             }
             catch (Throwable t)
             {
@@ -420,6 +448,70 @@ public final class PlayerScreen extends MainScreen
             g.drawText(brand, 14, 5);
             g.setColor(ACCENT);
             g.fillRect(14, 24, g.getFont().getAdvance(brand), 2);
+
+            // Volume. The 9720 delivers its hardware volume keys to the OS
+            // player only, never to an unsigned app, so this on-screen control
+            // is the working path. It drives the player's VolumeControl.
+            int plusX = w - 14 - VOL_BUTTON;
+            int barX = plusX - 6 - VOL_BAR;
+            int minusX = barX - 6 - VOL_BUTTON;
+            int y = 4;
+            if (volumeMode)
+            {
+                g.setColor(0xFFFFFF);
+                g.drawRoundRect(minusX - 6, y - 3,
+                    plusX + VOL_BUTTON - minusX + 12, VOL_HEIGHT + 6, 10, 10);
+            }
+            g.setColor(PANEL);
+            g.fillRoundRect(minusX, y, VOL_BUTTON, VOL_HEIGHT, 8, 8);
+            g.fillRoundRect(plusX, y, VOL_BUTTON, VOL_HEIGHT, 8, 8);
+            g.setFont(seekFont);
+            g.setColor(0xE6E6EE);
+            drawCentered(g, "-", minusX, y, VOL_BUTTON, VOL_HEIGHT);
+            drawCentered(g, "+", plusX, y, VOL_BUTTON, VOL_HEIGHT);
+
+            int level = app.volumeLevel();
+            if (level < 0)
+            {
+                level = 0;
+            }
+            if (level > 100)
+            {
+                level = 100;
+            }
+            int barY = y + VOL_HEIGHT / 2 - 2;
+            g.setColor(TRACK_BG);
+            g.fillRect(barX, barY, VOL_BAR, 4);
+            g.setColor(ACCENT);
+            g.fillRect(barX, barY, VOL_BAR * level / 100, 4);
+
+            g.setFont(smallFont);
+            g.setColor(volumeMode ? 0xFFFFFF : DIM);
+            String vol = "VOL " + level;
+            g.drawText(vol, minusX - 10 - g.getFont().getAdvance(vol), y + 4);
+        }
+
+        private void drawCentered(Graphics g, String text, int x, int y, int w, int h)
+        {
+            g.drawText(text, x + (w - g.getFont().getAdvance(text)) / 2,
+                y + (h - g.getFont().getHeight()) / 2);
+        }
+
+        /** Returns +1 for the volume-up button, -1 for down, 0 elsewhere. */
+        private int volumeStepAt(int x, int w)
+        {
+            int plusX = w - 14 - VOL_BUTTON;
+            int barX = plusX - 6 - VOL_BAR;
+            int minusX = barX - 6 - VOL_BUTTON;
+            if (x >= plusX && x < plusX + VOL_BUTTON)
+            {
+                return 1;
+            }
+            if (x >= minusX && x < minusX + VOL_BUTTON)
+            {
+                return -1;
+            }
+            return 0;
         }
 
         private void paintArtwork(Graphics g, Track track, int x, int y, int size)
@@ -704,6 +796,30 @@ public final class PlayerScreen extends MainScreen
             int w = getWidth();
             int h = getHeight();
 
+            // Volume strip: press records the target, release applies it once.
+            if (y >= 0 && y < TOP)
+            {
+                if (ev == TouchEvent.DOWN)
+                {
+                    volumePress = volumeStepAt(x, w);
+                    pressed = -1;
+                    gestureActive = false;
+                    invalidate();
+                    return true;
+                }
+                if (ev == TouchEvent.UP || ev == TouchEvent.CLICK)
+                {
+                    if (volumePress != 0)
+                    {
+                        app.adjustVolume(volumePress * 10);
+                        volumePress = 0;
+                        invalidate();
+                    }
+                    return true;
+                }
+                return true;
+            }
+
             // A press that started on the progress bar is finished here and
             // never reaches the transport row underneath it.
             if (seeking && (ev == TouchEvent.UP || ev == TouchEvent.CLICK))
@@ -724,6 +840,7 @@ public final class PlayerScreen extends MainScreen
 
             if (ev == TouchEvent.DOWN)
             {
+                volumeMode = false;
                 seeking = false;
                 if (inProgressBar(x, y, w, h))
                 {
@@ -795,6 +912,13 @@ public final class PlayerScreen extends MainScreen
 
         protected boolean navigationClick(int status, int time)
         {
+            if (volumeMode)
+            {
+                volumeMode = false;
+                seekMode = true;
+                invalidate();
+                return true;
+            }
             if (seekMode)
             {
                 seekMode = false;
@@ -810,18 +934,41 @@ public final class PlayerScreen extends MainScreen
         {
             if (dy < 0)
             {
-                seekMode = true;
+                // Bottom to top: transport row, then seek bar, then volume.
+                if (seekMode)
+                {
+                    seekMode = false;
+                    volumeMode = true;
+                }
+                else if (!volumeMode)
+                {
+                    seekMode = true;
+                }
                 invalidate();
                 return true;
             }
             if (dy > 0)
             {
-                seekMode = false;
+                if (volumeMode)
+                {
+                    volumeMode = false;
+                    seekMode = true;
+                }
+                else if (seekMode)
+                {
+                    seekMode = false;
+                }
                 invalidate();
                 return true;
             }
             if (dx < 0)
             {
+                if (volumeMode)
+                {
+                    app.adjustVolume(-10);
+                    invalidate();
+                    return true;
+                }
                 if (seekMode)
                 {
                     app.seekTo(app.positionMs() - 10000);
@@ -838,6 +985,12 @@ public final class PlayerScreen extends MainScreen
             }
             if (dx > 0)
             {
+                if (volumeMode)
+                {
+                    app.adjustVolume(10);
+                    invalidate();
+                    return true;
+                }
                 if (seekMode)
                 {
                     app.seekTo(app.positionMs() + 10000);
@@ -871,6 +1024,7 @@ public final class PlayerScreen extends MainScreen
             }
             if (key == 's' || key == 'S')
             {
+                volumeMode = false;
                 seekMode = !seekMode;
                 invalidate();
                 return true;

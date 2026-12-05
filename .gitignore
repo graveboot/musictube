@@ -1,6 +1,7 @@
 # Build outputs
 music-tube/bbapp/build/
 music-tube/bbapp/dist/
+music-tube/tests/build/
 *.cod
 *.jad
 *.csl

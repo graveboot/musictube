@@ -1,4 +1,4 @@
-# Troubleshooting
+﻿# Troubleshooting
 
 Use the uploaded device reports first. They are written on the PC by
 `serve.py`; check the upload directory for:
@@ -7,7 +7,7 @@ Use the uploaded device reports first. They are written on the PC by
 musictube-app-ui-*.txt
 musictube-app-player-*.txt
 musictube-app-play-*.txt
-musictube-app-start-*.txt
+
 musictube-app-fail-*.txt
 ```
 
@@ -48,17 +48,12 @@ Cached rows are shown synchronously; only a chip/Enter/search button triggers a
 network search. The `ui` report should show the cached track count, not a search
 immediately after.
 
-## Prefetch failures
+## Pause at every part boundary
 
-```
-prefetch failed: net.rim.device.internal.media.RimMediaException:
-Null Streaming Session Returned
-```
-
-BBOS allows the playing Player plus **one** extra session. Two prefetched
-Players (three sessions) fail. Keep exactly one prefetched Player and let the
-producer download/converts parts ahead. A failed URL is not retried on every
-tick; it is deferred until `playIndex` moves.
+The app must have exactly one Player for the whole track. If a pause returns at
+part boundaries, check that `MusicTubeApp` builds one `TrackDataSource` and
+never creates a Player per part. The log should show `playing continuous
+stream`, not `playing part N`.
 
 ## Not enough file system memory
 
@@ -83,22 +78,23 @@ FileIOException: There is not enough free memory on the file system
 
 - Check the resolver chose `itag 140`/`139` and a `googlevideo` host.
 - Check parts are being written and `playing part N` appears.
-- If `PartDataSource` fails, the fallback reads the part into memory; check for
-  memory/space errors.
+- If `TrackDataSource` fails, read the `FAIL` line in the report.
 - Streaming SABR/poToken URLs are intentionally unsupported.
 
-## Volume keys
+## Volume
 
-The app does not intercept hardware volume keys; BBOS owns them. If the label
-does not reflect the change, that is expected after the label was removed. Check
-the system media volume UI, not the app.
+BBOS consumes the hardware volume keys before an unsigned app sees them, so they
+do not change MusicTube audio. Use the player's top-bar `-`/`+` panel by touch,
+or press Up twice to focus the panel and use Left/Right. Every change is logged
+as `volume: N`.
 
 ## Seeking
 
 - Tap/drag the progress bar, or press Up then Left/Right.
-- Cross-part seek needs the target part to still exist. Parts are deleted
-  two-back; seeking far backward may not find a deleted part.
-- If seeking stalls, check `seek to part N` and `seek failed:` lines.
+- A seek rebuilds the player at the target part and byte offset and logs
+  `seek: N ms -> part P +M ms, byte B`. Success adds `seek ready`; failure adds
+  `seek failed:`.
+- Targets past the downloaded data clamp to the end of the last part.
 
 ## Orientation looks sideways in photos
 

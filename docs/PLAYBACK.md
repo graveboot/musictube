@@ -28,70 +28,75 @@ file:///SDCard/musictube/cache/<videoId>.pN.mta   (if store is unavailable)
 ```
 
 The extension is intentionally **`.mta`**, not `.aac`: the native media library
-indexes known audio extensions. The custom `PartDataSource` advertises
+indexes known audio extensions. The custom `TrackDataSource` advertises
 `audio/aac`, so the player does not need a media extension.
 
 ## Player lifecycle
 
 ```
-parts[] (paths)  ->  PartDataSource  ->  Player.realize/prefetch/start
+parts[] (names) -> PartStream (music-tube/core) -> TrackDataSource -> Player
 ```
 
-- The producer runs ahead of playback and keeps at least two parts ready.
-- Exactly **one** next part is prefetched as a Player. BBOS supports one extra
-  media session; a third concurrent session returns
-  `Null Streaming Session Returned`. Do not raise this limit.
-- At `END_OF_MEDIA`, the prefetched Player is started; otherwise the next part
-  is created.
-- `ERROR` is treated as an advance event and logged.
+- Every downloaded part is appended to one continuous ADTS byte stream.
+- Exactly **one** Player exists for the whole track. A part boundary is just the
+  next `read()`, so no media session is stopped or restarted and there is no
+  audible gap.
+- Reads block while the producer is behind, so a temporary download gap is not
+  reported as end-of-media.
+- `END_OF_MEDIA` therefore means the whole song finished; the app then advances
+  to the next queue entry or stops.
 - A generation counter discards resolver/producer work from an older track.
 
 ## Duration and progress
 
-`Player.getDuration()` is used when it is non-zero. If the engine reports 0, the
-producer counts ADTS frames and computes:
-
-```
-durationMs = frames * 1024 * 1000 / sampleRate
-```
-
-`positionMs()` = accumulated duration of finished parts + current media time.
-The progress bar is track-wide; it never resets per part.
+`durationMs()` prefers the duration reported by the resolver. `positionMs()` is
+`seekBaseMs + Player.getMediaTime()`. `seekBaseMs` is 0 for a normal start and
+the requested time for a session rebuilt by a seek.
 
 ## Seeking
 
-`MusicTubeApp.seekTo(ms)` maps a global track position to a produced part using
-the per-part duration table.
+BBOS ignores `Player.setMediaTime` on a stream whose total length is unknown, so
+seeking does not rely on it.
 
-- Same part: `Player.setMediaTime(withinMs * 1000)`.
-- Different produced part: stops the current/prefetched players, sets
-  `playIndex`/`partOffsetMs`, and starts that part with `pendingSeekMs`.
-- Past the last produced part: clamps to the end of the last produced part.
+1. `SeekMath.locate()` walks the produced parts and returns the part containing
+   the target time, the time already elapsed in that part, and a byte offset
+   estimated from that part's size and decoded duration.
+2. The current player is closed.
+3. `TrackDataSource` opens that part at that byte offset and `PartStream` scans
+   forward to the next ADTS syncword, so decoding starts on a frame boundary.
+4. The new player reads that part and every later part continuously.
+5. `seekBaseMs` is set to the requested time so the progress bar and total
+   duration stay track-wide.
 
-Backward seeking can fail if the target part has already been deleted by the
-two-back cleanup. Parts are deleted aggressively to keep storage free and to
-remove them from the media library. If full-track backward seeking becomes a
-requirement, change the deletion policy deliberately and update
-[STORAGE.md](STORAGE.md).
+Targets beyond the produced data clamp to the end of the last produced part.
+Parts are kept until stop or end of track, so backward seeking inside the
+current track is always possible.
 
 ## User controls
 
 - Tap/drag the progress bar to seek directly.
-- `Up` activates seek mode; `Left/Right` seek +/-10 s; `Down` returns.
+- `Up` focuses the seek bar; `Up` again focuses the volume panel.
+- In seek mode `Left/Right` seek +/-10 s.
+- In volume mode `Left/Right` change the volume by 10; `-`/`+` in the top bar
+  work by touch.
+- `Down` leaves volume, then seek, then returns to the transport row.
 - Transport row: prev, -10 s, play/pause, +10 s, next, stop.
 - `R`/`F` seek -10/+10 s; `S` toggles seek mode; Space pauses.
-- Hardware volume keys are handled by BBOS, not the app.
+- Hardware volume keys are consumed by BBOS and never reach an unsigned app.
 
 ## Diagnostics
 
 The uploaded log keeps technical lines such as:
 
 ```
-part 3: 651184 bytes, next offset 1617509
-prefetch part 2
-playing part 2 (prefetched)
-prefetch: one session only (BBOS limit)
+part 3: 651184 bytes, 39938 ms, next offset 1617509
+player ready in 1438 ms
+playing continuous stream
+seek: 120000 ms -> part 4 +11929 ms, byte 194331
+seek ready
+volume: 70
+end of media
 ```
 
 The on-screen status deliberately shows only user wording (`Playing`,
-`Paused`, `Loading...`, `Finished`, `Playback failed`).
+`Paused`, `Seeking...`, `Loading...`, `Finished`, `Playback failed`).

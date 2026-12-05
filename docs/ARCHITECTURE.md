@@ -1,4 +1,4 @@
-# Architecture
+﻿# Architecture
 
 ## Layers
 
@@ -25,14 +25,15 @@ HomeScreen
           -> RangeFetcher.fetchRange(...)      (HTTPS Range via RetroTLS)
           -> Fmp4ToAdts.convertFragments(...)  (ADTS frames)
           -> write part cache (.mta)
-      -> PartDataSource (content type audio/aac)
-      -> MMAPI Player
+      -> PartStream (concatenates parts, music-tube/core)
+      -> TrackDataSource (content type audio/aac)
+      -> one MMAPI Player for the whole track
       -> PlayerScreen
 ```
 
-The producer downloads continuously and writes small parts. Playback consumes
-the parts in order. One next part is prefetched as a Player; the producer may be
-several parts ahead on disk.
+The producer downloads continuously and writes small parts. One Player reads
+them in order through PartStream, so a part boundary is just the next read.
+Reads block while the producer is behind, which prevents false end-of-media.
 
 ## Key classes
 
@@ -47,7 +48,9 @@ several parts ahead on disk.
 | `VisitorCache` | InnerTube visitor data |
 | `RmsSeedStore` | entropy seed persistence |
 | `ArtworkLoader` | thumbnail/cover fetch and cache |
-| `PartDataSource` | MMAPI `DataSource` for `.mta` parts |
+| `PartStream` | pure concatenation, boundary waiting and seek over parts |
+| `TrackDataSource` | MMAPI `DataSource` binding PartStream to `.mta` files |
+| `SeekMath` | maps track time to part, within-part time and byte offset |
 | `VisionosResolver` | InnerTube player request, direct AAC URL |
 | `SearchResolver` | WEB_REMIX search parsing |
 | `RangeFetcher` | HTTP Range fetch loop |
@@ -60,10 +63,11 @@ several parts ahead on disk.
 - Chunk producer thread: network + conversion + writing parts.
 - Artwork worker: lowest-priority thumbnails/covers.
 - Report thread: HTTPS upload when enabled.
-- Player ticker: 500 ms progress refresh and `ensurePrefetch()`.
+- Player ticker: 500 ms progress refresh.
 
-Do not block the UI thread on network, file cleanup or Player creation. Existing
-code starts short-lived threads for cross-part seeks and stop cleanup.
+Do not block the UI thread on network, file cleanup or Player creation. A seek
+closes the current player and rebuilds it on a short-lived thread; stop cleanup
+also runs off the UI thread.
 
 ## Screen model
 

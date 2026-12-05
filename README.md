@@ -19,10 +19,10 @@
 MusicTube searches YouTube Music, streams direct AAC audio, and plays it through
 the BlackBerry media engine.
 
-**Release 0.34** | **BBOS 7.1** | **480x360**
+**Release 0.39** | **BBOS 7.1** | **BBOS 6.0 experimental** | **480x360**
 
 <p align="center">
-  <a href="http://musictube.surge.sh/"><b>Install MusicTube 0.34</b></a><br>
+  <a href="http://musictube.surge.sh/"><b>Install MusicTube 0.39</b></a><br>
   <sub>Open this on your phone in the native BlackBerry Browser - not Opera Mini.</sub><br>
   <sub>Hosted by <a href="https://surge.sh">Surge.sh</a> - thank you!</sub>
 </p>
@@ -34,8 +34,10 @@ the BlackBerry media engine.
 - **Search-first home** with four suggestion chips.
 - **Direct AAC playback** via the InnerTube client (`itag 140`, `139` fallback).
 - **Custom TLS 1.2 + DoH** with a strict host allowlist.
-- **Chunked streaming** with one next part prefetched to reduce gaps.
+- **Chunked download, one continuous player** over all parts, so part
+  boundaries are not audible.
 - **Native-style player** with artwork, progress, touch and D-pad seeking.
+- **D-pad and touch volume panel** with `-`/`+` and a level bar.
 - **Last 30 songs** stored on-device.
 - **Background playback**; reopening the app returns to Now Playing.
 
@@ -48,13 +50,16 @@ the BlackBerry media engine.
 | Tap transport buttons | `prev` / `-10s` / `play/pause` / `+10s` / `next` / `stop` |
 | Trackpad Left/Right | Move the selection across the six buttons |
 | Trackpad Enter/click | Activate the selected button |
-| Trackpad Up | Activate seek mode |
-| Left/Right in seek mode | Seek -'10s / +10s |
-| Trackpad Down | Leave seek mode |
-| `R` / `F` | Seek -'10s / +10s |
+| Trackpad Up | Focus the seek bar |
+| Trackpad Up again | Focus the volume panel |
+| Left/Right in seek mode | Seek -10s / +10s |
+| Left/Right in volume mode | Volume -10% / +10% |
+| Trackpad Down | Leave seek or volume mode |
+| `-` / `+` in the top bar | Volume -10% / +10% |
+| `R` / `F` | Seek -10s / +10s |
 | `S` | Toggle seek mode |
 | Space | Pause/resume |
-| Hardware volume keys | Handled by BBOS |
+| Hardware volume keys | Consumed by BBOS; not delivered to unsigned apps |
 
 ## Install
 
@@ -80,8 +85,8 @@ and sibling CODs; the JAD lists every sibling with its size and SHA-1. You need
 all of them.
 
 - **USB:** load all `MusicTube*.cod` files with JavaLoader.
-- **Archive:** [GitHub release v0.34](https://github.com/graveboot/musictube/releases/tag/v0.34)
-  with `MusicTube-0.34-ota.zip` and `MusicTube-0.34-http-hosting.zip`.
+- **Archive:** [GitHub release v0.39](https://github.com/graveboot/musictube/releases/tag/v0.39)
+  with `MusicTube-0.39-ota.zip` and `MusicTube-0.39-http-hosting.zip`.
 - **Local fallback:** serve the unzipped files from a PC:
 
   ```powershell
@@ -107,17 +112,19 @@ Search -> InnerTube resolve -> HTTPS Range fetch
 ```
 
 The BBOS media engine does not reliably decode fragmented MP4, so the app
-converts to ADTS and plays small parts. One next part is prefetched; the
-producer stays further ahead on disk. Parts are removed as playback passes them
-and cleaned on launch.
+converts to ADTS and writes it as downloaded parts. A single `Player` reads all
+parts through one `TrackDataSource`, so crossing a part boundary is just the next
+read: no session is stopped or restarted and there is no audible gap. Reads
+block while the downloader is behind instead of reporting end-of-media. The
+cache is cleaned at stop or end of track.
 
 ## Compatibility
 
 | OS | Screen | Status |
 |---|---|---|
 | **BBOS 7.1** | 480x360 | **Supported** - tested on BlackBerry 9720 |
-| **BBOS 6.0** | 480x360 | **Experimental** - 0.31 removes the 7.1-only rotation API; not verified on a BB6 device |
-| Other resolutions / BBOS 5 / BB10 / PlayBook | - | Not supported |
+| **BBOS 6.0** | 480x360 | **Experimental** - shares the 0.38 build; not verified on a BB6 device |
+| BBOS 5, BB10, PlayBook, other resolutions | - | Not supported |
 
 The UI is designed for 480x360. Other screen sizes may install but will be
 clipped or misaligned.
@@ -126,9 +133,10 @@ clipped or misaligned.
 
 - The app is **unsigned** and does not integrate with the native Now Playing
   quick menu. Reopening the app returns to the player.
-- Only **one** next Player can be prefetched; more causes
-  `Null Streaming Session Returned`.
-- Backward seeking may fail after a part has been deleted by cleanup.
+- The hardware volume keys are consumed by BBOS, so volume is changed from the
+  player's top-bar panel or with D-pad focus.
+- Seeking works within the parts downloaded so far; a target that has not been
+  downloaded yet waits for the producer.
 - SABR/poToken streams are not supported; the app uses direct progressive AAC.
 - First launch is slower (entropy + DoH + TLS).
 
@@ -170,6 +178,7 @@ docs/                  developer and agent documentation
 - [Architecture](docs/ARCHITECTURE.md)
 - [Build](docs/BUILD.md)
 - [Playback pipeline](docs/PLAYBACK.md)
+- [Testing](docs/TESTING.md)
 - [UI and rendering](docs/UI.md)
 - [Storage and data](docs/STORAGE.md)
 - [Hosting for BBOS OTA](docs/HOSTING.md)
