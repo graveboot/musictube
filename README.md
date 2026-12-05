@@ -21,6 +21,12 @@ the BlackBerry media engine.
 
 **Release 0.30** | **BBOS 7.1** | **480x360**
 
+<p align="center">
+  <a href="http://musictube.surge.sh/"><b>Install MusicTube 0.30</b></a><br>
+  <sub>Open this on your phone in the native BlackBerry Browser — not Opera Mini.</sub><br>
+  <sub>Hosted by <a href="https://surge.sh">Surge.sh</a> — thank you!</sub>
+</p>
+
 ---
 
 ## Highlights
@@ -50,23 +56,23 @@ the BlackBerry media engine.
 | Space | Pause/resume |
 | Hardware volume keys | Handled by BBOS |
 
-## Download and install
+## Install
 
-**On the phone:** open this in the native BlackBerry Browser:
+**Open this on the phone in the native BlackBerry Browser — not Opera Mini:**
 
-**https://graveboot.github.io/dl/musictube/**
+**http://musictube.surge.sh/**
 
 Direct JAD:
 
-**https://graveboot.github.io/dl/musictube/MusicTube.jad**
+**http://musictube.surge.sh/MusicTube.jad**
 
-The page hosts `MusicTube.jad` and all 12 sibling CODs with the correct
+Hosted by [Surge.sh](https://surge.sh) over plain HTTP, with the correct
 `text/vnd.sun.j2me.app-descriptor` and `application/vnd.rim.cod` MIME types.
-Use the native browser, not Opera Mini.
+Do not switch the URL to HTTPS: BBOS 7.1 cannot negotiate modern TLS.
 
-1. Delete any older **MusicTube** from the phone.
-2. Open the install page or direct JAD link.
-3. Accept the unsigned-app prompt. The installer downloads the siblings.
+1. Delete any older MusicTube from the phone.
+2. Open the install page or direct JAD link in the native browser.
+3. Accept the unsigned-app prompt; the installer fetches all siblings.
 4. Launch MusicTube.
 
 The COD files are **not alternatives**. `rapc` splits one app into a main COD
@@ -75,15 +81,16 @@ all of them.
 
 - **USB:** load all `MusicTube*.cod` files with JavaLoader.
 - **Archive:** [GitHub release v0.30](https://github.com/graveboot/musictube/releases/tag/v0.30)
-  and `MusicTube-0.30-ota.zip`.
-- **Local fallback:** if a device cannot use the HTTPS page, serve the unzipped
-  files from a PC:
+  with `MusicTube-0.30-ota.zip` and `MusicTube-0.30-http-hosting.zip`.
+- **Local fallback:** serve the unzipped files from a PC:
 
   ```powershell
   python music-tube\device\serve.py 8000 music-tube\bbapp\dist
   ```
 
   Phone: `http://<PC-LAN-IP>:8000/cod/MusicTube.jad`.
+
+See [docs/HOSTING.md](docs/HOSTING.md) for why plain HTTP and Surge are used.
 
 ## Direct streaming, no middleman
 
@@ -157,6 +164,7 @@ docs/                  developer and agent documentation
 - [Playback pipeline](docs/PLAYBACK.md)
 - [UI and rendering](docs/UI.md)
 - [Storage and data](docs/STORAGE.md)
+- [Hosting for BBOS OTA](docs/HOSTING.md)
 - [Security/TLS](docs/SECURITY.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Releasing](docs/RELEASING.md)

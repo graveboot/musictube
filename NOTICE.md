@@ -17,6 +17,11 @@ See `LICENSE`.
   bundle used to build `anchors.bin`.
 - **Pillow** — icon generation scripts only; not shipped in the COD.
 
+## Hosting
+
+The public download/OTA mirror is hosted by **Surge.sh**. Thank you to Surge
+for free static hosting over plain HTTP, which keeps BBOS 7.1 devices reachable.
+
 ## Trademarks
 
 YouTube, Google, BlackBerry and RIM are trademarks of their respective owners.
