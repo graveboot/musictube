@@ -111,11 +111,19 @@ converts to ADTS and plays small parts. One next part is prefetched; the
 producer stays further ahead on disk. Parts are removed as playback passes them
 and cleaned on launch.
 
+## Compatibility
+
+| OS | Screen | Status |
+|---|---|---|
+| **BBOS 7.1** | 480×360 | **Supported** — tested on BlackBerry 9720 |
+| **BBOS 6.0** | 480×360 | **Experimental** — 0.31 removes the 7.1-only rotation API; not verified on a BB6 device |
+| Other resolutions / BBOS 5 / BB10 / PlayBook | — | Not supported |
+
+The UI is designed for 480×360. Other screen sizes may install but will be
+clipped or misaligned.
+
 ## Known limitations
 
-- **BBOS 7.1** is required. It is tested on the 9720 at 480x360; other BBOS 7.1
-  devices may work but are not verified, and other screen sizes may need layout
-  changes.
 - The app is **unsigned** and does not integrate with the native Now Playing
   quick menu. Reopening the app returns to the player.
 - Only **one** next Player can be prefetched; more causes
