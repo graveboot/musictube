@@ -2,11 +2,11 @@
 
 ## Version
 
-Current release: **0.31**. Keep the `0.x` scheme unless the owner requests a
+Current release: **0.34**. Keep the `0.x` scheme unless the owner requests a
 different version. Update:
 
 1. `$version` in `music-tube/bbapp/build-cod.ps1`
-2. [CHANGELOG.md](CHANGELOG.md)
+2. [CHANGELOG.md](../CHANGELOG.md)
 3. README version line if the public release changes
 
 ## Build
@@ -31,8 +31,8 @@ Confirm:
 4. Tap a chip: spinner/status visible above the list; results replace the list.
 5. Play a track: audio starts; status says `Playing`.
 6. Player: square art, centered 32 px icons, elapsed left / total right.
-7. D-pad Left/Right moves across prev/âˆ’10/play/+10/next/stop; Up seeks.
-8. Tap/drag the progress bar; Â±10 buttons work.
+7. D-pad Left/Right moves across prev/-'10/play/+10/next/stop; Up seeks.
+8. Tap/drag the progress bar; -+/-10 buttons work.
 9. Hardware volume keys change volume (OS-owned).
 10. Back while playing keeps audio; reopening lands on Now Playing.
 11. History shows the last 30, plays, and clears; bottom is dark.
@@ -43,13 +43,13 @@ Read the uploaded `ui`, `player` and `play` reports before tagging.
 ## Tag and publish
 
 Publish the **JAD plus every sibling COD**. `rapc` splits one app into
-`MusicTube.cod` and `MusicTube-1.cod` â€¦ `MusicTube-11.cod`; they are parts of
+`MusicTube.cod` and `MusicTube-1.cod` ... `MusicTube-11.cod`; they are parts of
 the same app, not alternative builds. The JAD references each sibling with its
 size and SHA-1. Include the OTA ZIP for convenience, but keep the individual
 JAD/CODs available for hosting.
 
 ```powershell
-git tag v0.31
+git tag v0.34
 git push origin main --tags
 ```
 
@@ -71,4 +71,6 @@ jars. The RIM SDK is not redistributable.
 - Update the changelog with the device-tested result.
 - Record known limitations rather than promising them fixed.
 - Keep `docs/AGENTS.md` current when architecture or traps change.
+
+
 

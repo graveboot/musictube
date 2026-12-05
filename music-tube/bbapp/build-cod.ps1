@@ -116,7 +116,7 @@ $fixed = Join-Path $out "input.jar"
 & python (Join-Path $root "tools\fork\fix_iface_refs.py") $shrunk $fixed
 if ($LASTEXITCODE -ne 0) { throw "interface ref fix failed" }
 
-$version = "0.31"
+$version = "0.34"
 $codename = "MusicTube"
 $rapcFile = Join-Path $out "$codename.rapc"
 @"
@@ -167,6 +167,9 @@ Copy-Item (Join-Path $out "$codename.jad") $dist
 Write-Host ""
 Write-Host "serve:  python music-tube\device\serve.py 8000 music-tube\bbapp\dist"
 Write-Host "install: http://${PcHost}:8000/cod/$codename.jad"
+
+
+
 
 
 

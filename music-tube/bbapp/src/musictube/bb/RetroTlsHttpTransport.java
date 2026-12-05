@@ -59,7 +59,13 @@ public final class RetroTlsHttpTransport implements HttpTransport
         try
         {
             Response response = client.request(method, url, clean, requestBody);
-            return new HttpResponse(response.getStatusCode(), new Hashtable(),
+            Hashtable responseHeaders = new Hashtable();
+            String location = response.getHeader("Location");
+            if (location != null)
+            {
+                responseHeaders.put("location", location);
+            }
+            return new HttpResponse(response.getStatusCode(), responseHeaders,
                 new ResponseStream(response), response.getContentLength());
         }
         catch (RetroException e)

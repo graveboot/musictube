@@ -5,17 +5,17 @@ See `LICENSE`.
 
 ## Third-party components
 
-- **RetroTLS** — the custom TLS 1.2/DoH/HTTP stack in `api/`, `crypto/`,
+- **RetroTLS** - the custom TLS 1.2/DoH/HTTP stack in `api/`, `crypto/`,
   `x509/`, `core/`, `compat/` and `fork/` is part of this project.
-- **BouncyCastle** — `fork/src` is a trimmed fork of BouncyCastle sources used
+- **BouncyCastle** - `fork/src` is a trimmed fork of BouncyCastle sources used
   by RetroTLS. BouncyCastle is distributed under the BouncyCastle license; keep
   its copyright headers.
-- **Metrolist / InnerTubeX** — the streaming model (InnerTube client, direct
+- **Metrolist / InnerTubeX** - the streaming model (InnerTube client, direct
   AAC itag, fMP4-to-ADTS conversion, part playback) is derived from the
   GPL-3.0 Metrolist/InnerTubeX concepts. Their licenses are GPL-3.0.
-- **Mozilla CA bundle** — `research/artifacts/cacert.pem` is the public CA
+- **Mozilla CA bundle** - `research/artifacts/cacert.pem` is the public CA
   bundle used to build `anchors.bin`.
-- **Pillow** — icon generation scripts only; not shipped in the COD.
+- **Pillow** - icon generation scripts only; not shipped in the COD.
 
 ## Hosting
 

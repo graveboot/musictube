@@ -22,7 +22,7 @@ musictube-app-fail-*.txt
 | White player strip | spacer manager in old layout | one full-screen painted view; no spacer |
 
 Check the `ui` report for field sizes. `ui: list 480x1080` is the old scrollbar
-bug; the capped list should be around 216–218 px.
+bug; the capped list should be around 216-218 px.
 
 ## Blank player
 
@@ -75,7 +75,7 @@ FileIOException: There is not enough free memory on the file system
 
 - Fix the device date/time first; a wrong clock rejects valid certificates.
 - Check `anchors: 118 loaded 118`; a mismatch means a root was rejected.
-- DoH prewarm is slow the first time (~5–10 s); later runs are cached.
+- DoH prewarm is slow the first time (~5-10 s); later runs are cached.
 - Read the TLS category in the report (`certificate rejected`, `path invalid`,
   `time`, `hostname`).
 

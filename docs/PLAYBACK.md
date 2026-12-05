@@ -4,8 +4,8 @@
 
 MusicTube asks the VISIONOS InnerTube client for a direct progressive audio URL:
 
-1. `itag 140` — AAC-LC, `audio/mp4; codecs="mp4a.40.2"`, preferred.
-2. `itag 139` — lower-bitrate AAC fallback.
+1. `itag 140` - AAC-LC, `audio/mp4; codecs="mp4a.40.2"`, preferred.
+2. `itag 139` - lower-bitrate AAC fallback.
 
 SABR/poToken URLs are not used. The BBOS media engine (tested on the 9720)
 rejects fragmented MP4 in its media engine, and SABR requires a JavaScript/poToken path that this client does not
@@ -77,9 +77,9 @@ requirement, change the deletion policy deliberately and update
 ## User controls
 
 - Tap/drag the progress bar to seek directly.
-- `Up` activates seek mode; `Left/Right` seek ±10 s; `Down` returns.
-- Transport row: prev, −10 s, play/pause, +10 s, next, stop.
-- `R`/`F` seek −10/+10 s; `S` toggles seek mode; Space pauses.
+- `Up` activates seek mode; `Left/Right` seek +/-10 s; `Down` returns.
+- Transport row: prev, -10 s, play/pause, +10 s, next, stop.
+- `R`/`F` seek -10/+10 s; `S` toggles seek mode; Space pauses.
 - Hardware volume keys are handled by BBOS, not the app.
 
 ## Diagnostics

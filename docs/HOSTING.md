@@ -34,11 +34,11 @@ Publish these together, unchanged:
 ```
 MusicTube.jad
 MusicTube.cod
-MusicTube-1.cod â€¦ MusicTube-11.cod
+MusicTube-1.cod ... MusicTube-11.cod
 ```
 
 They are parts of one app, not alternatives. The JAD contains the size and
-SHA-1 of each sibling. `MusicTube-0.31-http-hosting.zip` contains them plus an
+SHA-1 of each sibling. `MusicTube-0.34-http-hosting.zip` contains them plus an
 `index.html` and Apache `.htaccess`.
 
 ## Working host: Surge.sh
@@ -85,8 +85,8 @@ Thank you to **Surge.sh** for the free static hosting.
 1. Create a bucket and enable **Static website hosting**.
 2. Upload all files under `musictube/`.
 3. Set public-read access and per-object `Content-Type`:
-   - `.jad` â†’ `text/vnd.sun.j2me.app-descriptor`
-   - `.cod` â†’ `application/vnd.rim.cod`
+   - `.jad` -+' `text/vnd.sun.j2me.app-descriptor`
+   - `.cod` -+' `application/vnd.rim.cod`
 4. Use the **website endpoint**, not the REST endpoint:
 
 ```
@@ -163,6 +163,7 @@ curl -sI http://HOST/musictube/MusicTube.cod
 # Content-Type: application/vnd.rim.cod
 ```
 
-Then open the JAD URL on the 9720â€™s native browser. The installer downloads all
+Then open the JAD URL on the 9720's native browser. The installer downloads all
 siblings automatically.
+
 

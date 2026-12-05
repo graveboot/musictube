@@ -83,7 +83,7 @@ At `480x360`:
 | Artwork | 210x210 at x=20, y=75 (square `SCALE_TO_FILL` crop) |
 | Metadata | x=250: title, artist, `Track X of Y` |
 | Progress | x=250..460, y=244, 5 px + elapsed left / total right |
-| Seek hint | y≈266 |
+| Seek hint | y~266 |
 | Transport | six 40 px buttons, x=100..380, y=288 |
 
 Transport order:
@@ -95,7 +95,7 @@ prev  -10  play/pause  +10  next  stop
 - Left/Right moves the red selection across the six.
 - Enter/trackball click activates it.
 - Up enters seek mode: the bar gets a white outline + red thumb; Left/Right seek
-  ±10 s.
+  +/-10 s.
 - Down leaves seek mode.
 - Tap/drag the bar seeks directly.
 - The cover is cached per URL as a 210x210 bitmap.

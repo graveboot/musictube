@@ -208,10 +208,9 @@ public final class HistoryScreen extends DarkScreen
 
         protected void layout(int width, int height)
         {
-            // Run ListField's own layout first so it computes its visible-row
-            // state, then stretch the field to the remaining content height.
-            super.layout(width, height);
-            setExtent(width, availableHeight(height));
+            int available = availableHeight(height);
+            super.layout(width, available);
+            setExtent(width, available);
         }
 
         protected void paintBackground(Graphics g)

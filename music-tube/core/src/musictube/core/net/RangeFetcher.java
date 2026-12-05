@@ -9,6 +9,7 @@ import java.util.Hashtable;
 public final class RangeFetcher
 {
     private static final int CHUNK = 512 * 1024;
+    private static final int MAX_REDIRECTS = 5;
 
     public interface Progress
     {
@@ -33,6 +34,7 @@ public final class RangeFetcher
         HttpTransport transport, String userAgent, Progress progress) throws IOException
     {
         long offset = 0;
+        int redirects = 0;
         byte[] buffer = new byte[8192];
         while (total <= 0 || offset < total)
         {
@@ -49,6 +51,16 @@ public final class RangeFetcher
             try
             {
                 int status = response.status();
+                if (isRedirect(status))
+                {
+                    url = redirect(url, response.header("Location"));
+                    redirects++;
+                    if (redirects > MAX_REDIRECTS)
+                    {
+                        throw new IOException("too many media redirects");
+                    }
+                    continue;
+                }
                 if (status == 403 || status == 410)
                 {
                     throw new ExpiredUrlException();
@@ -107,46 +119,95 @@ public final class RangeFetcher
         {
             headers.put("Range", "bytes=" + start + "-" + end);
         }
-        HttpResponse response = transport.execute("GET", url, headers, null);
-        try
+        int redirects = 0;
+        while (true)
         {
-            int status = response.status();
-            if (status == 403 || status == 410)
+            HttpResponse response = transport.execute("GET", url, headers, null);
+            try
             {
-                throw new ExpiredUrlException();
-            }
-            if (status != 200 && status != 206)
-            {
-                throw new IOException("media HTTP " + status);
-            }
-            if (status == 200 && start > 0)
-            {
-                throw new IOException("server ignored Range at " + start);
-            }
-            long expected = end >= start ? end - start + 1 : -1;
-            InputStream in = response.body();
-            byte[] buffer = new byte[8192];
-            long got = 0;
-            int read;
-            while ((read = in.read(buffer)) > 0)
-            {
-                out.write(buffer, 0, read);
-                got += read;
-                if (expected >= 0 && got >= expected)
+                int status = response.status();
+                if (isRedirect(status))
                 {
-                    break;
+                    url = redirect(url, response.header("Location"));
+                    redirects++;
+                    if (redirects > MAX_REDIRECTS)
+                    {
+                        throw new IOException("too many media redirects");
+                    }
+                    continue;
                 }
+                if (status == 403 || status == 410)
+                {
+                    throw new ExpiredUrlException();
+                }
+                if (status != 200 && status != 206)
+                {
+                    throw new IOException("media HTTP " + status);
+                }
+                if (status == 200 && start > 0)
+                {
+                    throw new IOException("server ignored Range at " + start);
+                }
+                long expected = end >= start ? end - start + 1 : -1;
+                InputStream in = response.body();
+                byte[] buffer = new byte[8192];
+                long got = 0;
+                int read;
+                while ((read = in.read(buffer)) > 0)
+                {
+                    out.write(buffer, 0, read);
+                    got += read;
+                    if (expected >= 0 && got >= expected)
+                    {
+                        break;
+                    }
+                }
+                return got;
             }
-            return got;
-        }
-        finally
-        {
-            response.close();
+            finally
+            {
+                response.close();
+            }
         }
     }
 
     private static long min(long a, long b)
     {
         return a < b ? a : b;
+    }
+
+    private static boolean isRedirect(int status)
+    {
+        return status == 301 || status == 302 || status == 303 ||
+            status == 307 || status == 308;
+    }
+
+    private static String redirect(String base, String location) throws IOException
+    {
+        if (location == null || location.length() == 0)
+        {
+            throw new IOException("media redirect without Location");
+        }
+        if (location.startsWith("https://"))
+        {
+            return location;
+        }
+        if (location.startsWith("http://"))
+        {
+            throw new IOException("media redirect to plain HTTP refused");
+        }
+        if (location.startsWith("//"))
+        {
+            return "https:" + location;
+        }
+        int scheme = base.indexOf("://");
+        int slash = base.indexOf('/', scheme + 3);
+        String origin = slash < 0 ? base : base.substring(0, slash);
+        if (location.charAt(0) == '/')
+        {
+            return origin + location;
+        }
+        int last = base.lastIndexOf('/');
+        return base.substring(0, last + 1) + location;
     }
 }

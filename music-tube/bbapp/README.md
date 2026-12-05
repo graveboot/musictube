@@ -1,4 +1,4 @@
-# bbapp — RIM UI and player
+# bbapp - RIM UI and player
 
 Entry point: `src/musictube/bb/MusicTubeApp.java`.
 

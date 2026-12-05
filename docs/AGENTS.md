@@ -129,8 +129,8 @@ Do not put device uploads, screenshots, CODs, JARs or the RIM SDK into git.
 ## Versioning
 
 Update `$version` in `music-tube/bbapp/build-cod.ps1` and
-[docs/CHANGELOG.md](CHANGELOG.md). Keep the `0.x` scheme unless the owner asks
-otherwise. Current: `0.31`.
+[CHANGELOG.md](../CHANGELOG.md). Keep the `0.x` scheme unless the owner asks
+otherwise. Current: `0.34`.
 
 ## Before committing
 
@@ -139,4 +139,6 @@ otherwise. Current: `0.31`.
 - No changes to generated assets unless `make_icons.py`/`make_controls.py` was
   also updated.
 - Update docs when behavior changes.
+
+
 

@@ -11,24 +11,16 @@ import net.rim.device.api.ui.Graphics;
 import net.rim.device.api.ui.MenuItem;
 import net.rim.device.api.ui.Screen;
 import net.rim.device.api.ui.UiApplication;
-import net.rim.device.api.ui.component.ListField;
-import net.rim.device.api.ui.component.ListFieldCallback;
-import net.rim.device.api.ui.decor.BackgroundFactory;
 import musictube.core.model.Track;
 
 /** Search-first home screen, styled for a 480x360 BlackBerry. */
 public final class HomeScreen extends DarkScreen
 {
-    private static final int ROW_HEIGHT = 54;
-
     private final MusicTubeApp app;
     private final SearchBar search = new SearchBar();
-    private final TrackListField list = new TrackListField();
+    private final TrackListView list;
     private final StatusField status = new StatusField();
     private final SpinnerField spinner = new SpinnerField();
-    private final TrackListCallback callback = new TrackListCallback();
-    private final Font boldFont = Font.getDefault().derive(Font.BOLD, 18);
-    private final Font smallFont = Font.getDefault().derive(Font.PLAIN, 14);
     private Vector tracks = new Vector();
     private DarkRow suggestions;
     private int searchToken;
@@ -38,6 +30,7 @@ public final class HomeScreen extends DarkScreen
     {
         super();
         this.app = app;
+        list = new TrackListView(app);
         add(new HeaderField());
 
         // Status row goes directly under the header so the spinner is always
@@ -68,16 +61,12 @@ public final class HomeScreen extends DarkScreen
         add(searchRow);
 
         suggestions = new DarkRow();
-        addChip(suggestions, "Top hits");
-        addChip(suggestions, "Trending");
-        addChip(suggestions, "Lo-fi");
-        addChip(suggestions, "Chill");
+        addChip(suggestions, "Top hits", "top hits 2026");
+        addChip(suggestions, "Trending", "trending music 2026");
+        addChip(suggestions, "Lo-fi", "lofi music");
+        addChip(suggestions, "Chill", "chill music");
         add(suggestions);
 
-        list.setRowHeight(ROW_HEIGHT);
-        list.setCallback(callback);
-        list.setSize(0);
-        list.setBackground(BackgroundFactory.createSolidBackground(0x0B0B10));
         list.setOnPlay(new Runnable()
         {
             public void run()
@@ -141,21 +130,21 @@ public final class HomeScreen extends DarkScreen
         if (cached.size() > 0)
         {
             tracks = cached;
-            list.setSize(tracks.size());
-            list.setSelectedIndex(0);
+            list.setTracks(tracks);
+            list.setFocus();
         }
 
         spinner.stop();
         status.setText("suggestions - tap a chip or search");
     }
 
-    private void addChip(DarkRow row, final String term)
+    private void addChip(DarkRow row, final String label, final String query)
     {
-        ChipButton chip = new ChipButton(term, new FieldChangeListener()
+        ChipButton chip = new ChipButton(label, new FieldChangeListener()
         {
             public void fieldChanged(Field field, int context)
             {
-                search.field().setText(term);
+                search.field().setText(query);
                 performSearch();
             }
         });
@@ -259,13 +248,13 @@ public final class HomeScreen extends DarkScreen
 
     private void playSelected()
     {
+        Track track = list.selectedTrack();
         int index = list.getSelectedIndex();
-        if (index < 0 || index >= tracks.size())
+        if (track == null || index < 0 || index >= tracks.size())
         {
             status.setText("select a track first");
             return;
         }
-        final Track track = (Track)tracks.elementAt(index);
         app.artwork().requestCover(track.coverUrl, null);
         app.playTrack(track, tracks, index);
         UiApplication.getUiApplication().pushScreen(new PlayerScreen(app));
@@ -276,7 +265,8 @@ public final class HomeScreen extends DarkScreen
         spinner.stop();
         tracks = results;
         SuggestionCache.save(tracks);
-        list.setSize(tracks.size());
+        list.setTracks(tracks);
+        list.setFocus();
         if (tracks.size() > 0)
         {
             list.setSelectedIndex(0);
@@ -286,7 +276,6 @@ public final class HomeScreen extends DarkScreen
         {
             status.setText("no results");
         }
-        list.refresh();
     }
 
     private void applyError(String message)
@@ -342,159 +331,6 @@ public final class HomeScreen extends DarkScreen
         }
     }
 
-    private static final class TrackListField extends ListField
-    {
-        private Runnable onPlay;
-
-        void setOnPlay(Runnable onPlay)
-        {
-            this.onPlay = onPlay;
-        }
-
-        void refresh()
-        {
-            invalidate();
-        }
-
-        public int getPreferredHeight()
-        {
-            // Header 44 + status 22 + search 44 + chips 32 above the list.
-            int max = Display.getHeight() - 44 - 22 - 44 - 32;
-            int wanted = getSize() * getRowHeight();
-            if (wanted > max)
-            {
-                wanted = max;
-            }
-            if (wanted < getRowHeight())
-            {
-                wanted = getRowHeight();
-            }
-            return wanted;
-        }
-
-        protected void layout(int width, int height)
-        {
-            super.layout(width, height);
-            // Cap the field extent: ListField would otherwise expose
-            // rows * rowHeight (e.g. 20 * 54 = 1080), making MainScreen
-            // scrollable and drawing the white OS scrollbar. The list
-            // scrolls its rows internally instead.
-            int max = Display.getHeight() - 44 - 22 - 44 - 32;
-            if (max < getRowHeight())
-            {
-                max = getRowHeight();
-            }
-            setExtent(width, max);
-        }
-
-        protected void drawFocus(Graphics g, boolean on)
-        {
-        }
-
-        protected void paint(Graphics g)
-        {
-            g.setColor(0x0B0B10);
-            g.fillRect(0, 0, getWidth(), getHeight());
-            super.paint(g);
-        }
-
-        protected boolean navigationClick(int status, int time)
-        {
-            if (onPlay != null)
-            {
-                onPlay.run();
-                return true;
-            }
-            return super.navigationClick(status, time);
-        }
-
-        protected boolean keyChar(char key, int status, int time)
-        {
-            if (onPlay != null && (key == '\n' || key == ' '))
-            {
-                onPlay.run();
-                return true;
-            }
-            return super.keyChar(key, status, time);
-        }
-    }
-
-    private final class TrackListCallback implements ListFieldCallback
-    {
-        public void drawListRow(ListField field, Graphics g, int index, int y, int width)
-        {
-            try
-            {
-            if (index < 0 || index >= tracks.size())
-            {
-                return;
-            }
-            final Track track = (Track)tracks.elementAt(index);
-            boolean selected = index == field.getSelectedIndex();
-            g.setColor(selected ? 0x1E1E28 : 0x0E0E14);
-            g.fillRect(0, y, width, ROW_HEIGHT);
-            if (selected)
-            {
-                g.setColor(0xE50914);
-                g.fillRect(0, y, 3, ROW_HEIGHT);
-            }
-
-            Bitmap art = app.artwork().get(track.thumbnailUrl);
-            if (art == null)
-            {
-                app.artwork().request(track.thumbnailUrl, new Runnable()
-                {
-                    public void run()
-                    {
-                        list.refresh();
-                    }
-                });
-            }
-            if (art != null)
-            {
-                g.drawBitmap(10, y + 6, 42, 42, art, 0, 0);
-            }
-            else
-            {
-                g.setColor(0x22222C);
-                g.fillRoundRect(10, y + 6, 42, 42, 6, 6);
-                g.setColor(0x555560);
-                g.setFont(font(Font.BOLD, 18));
-                g.drawText("\u266b", 24, y + 14);
-            }
-
-            Font bold = boldFont;
-            Font small = smallFont;
-            g.setColor(0xFFFFFF);
-            g.setFont(bold);
-            g.drawText(clip(track.title, 24), 66, y + 4);
-            g.setColor(0xA8A8B4);
-            g.setFont(small);
-            g.drawText(clip(track.artist, 28), 66, y + 26);
-            g.setColor(0x8A8A96);
-            g.drawText(track.durationText(), width - 38, y + 4);
-            }
-            catch (Throwable ignored)
-            {
-            }
-        }
-
-        public Object get(ListField field, int index)
-        {
-            return index >= 0 && index < tracks.size() ? tracks.elementAt(index) : null;
-        }
-
-        public int getPreferredWidth(ListField field)
-        {
-            return Display.getWidth();
-        }
-
-        public int indexOfList(ListField field, String prefix, int start)
-        {
-            return -1;
-        }
-    }
-
     private static String clip(String value, int max)
     {
         if (value == null)
@@ -543,6 +379,7 @@ public final class HomeScreen extends DarkScreen
         }
     }
 }
+
 
 
 
