@@ -50,54 +50,40 @@ the BlackBerry media engine.
 | Space | Pause/resume |
 | Hardware volume keys | Handled by BBOS |
 
-## Download
+## Download and install
 
-[MusicTube 0.30 release](https://github.com/graveboot/musictube/releases/tag/v0.30)
-contains:
+**On the phone:** open this in the native BlackBerry Browser:
 
-- `MusicTube.jad`
-- `MusicTube.cod` plus 12 sibling `MusicTube-*.cod` files
-- `MusicTube-0.30-ota.zip` (all of the above)
+**https://graveboot.github.io/dl/musictube/**
+
+Direct JAD:
+
+**https://graveboot.github.io/dl/musictube/MusicTube.jad**
+
+The page hosts `MusicTube.jad` and all 12 sibling CODs with the correct
+`text/vnd.sun.j2me.app-descriptor` and `application/vnd.rim.cod` MIME types.
+Use the native browser, not Opera Mini.
+
+1. Delete any older **MusicTube** from the phone.
+2. Open the install page or direct JAD link.
+3. Accept the unsigned-app prompt. The installer downloads the siblings.
+4. Launch MusicTube.
 
 The COD files are **not alternatives**. `rapc` splits one app into a main COD
 and sibling CODs; the JAD lists every sibling with its size and SHA-1. You need
 all of them.
 
-- **OTA:** open `MusicTube.jad` in the native BlackBerry Browser. The installer
-  fetches the siblings. Host the unzipped files on a simple HTTP server with
-  correct JAD/COD MIME types — GitHub release assets are an archive, not a
-  reliable OTA endpoint.
 - **USB:** load all `MusicTube*.cod` files with JavaLoader.
-- **Manual:** use the OTA zip; do not install only `MusicTube.cod`.
+- **Archive:** [GitHub release v0.30](https://github.com/graveboot/musictube/releases/tag/v0.30)
+  and `MusicTube-0.30-ota.zip`.
+- **Local fallback:** if a device cannot use the HTTPS page, serve the unzipped
+  files from a PC:
 
-## Install
+  ```powershell
+  python music-tube\device\serve.py 8000 music-tube\bbapp\dist
+  ```
 
-The build is an **unsigned** COD. You need a BBOS 7.1 device (tested on the
-9720) and a PC on the same Wi-Fi network.
-
-1. Delete any older **MusicTube** from the phone.
-2. On the PC, serve the build:
-
-   ```powershell
-   python music-tube\device\serve.py 8000 music-tube\bbapp\dist
-   ```
-
-3. On the phone, open:
-
-   ```
-   http://<PC-LAN-IP>:8000/cod/MusicTube.jad
-   ```
-
-4. Install and launch.
-
-USB install with the BlackBerry SDK:
-
-```powershell
-JavaLoader.exe load music-tube\bbapp\dist\cod\MusicTube.cod
-```
-
-The app requests no signed APIs. If your build produces a `.csl`, remove the API
-that requires RIM signing.
+  Phone: `http://<PC-LAN-IP>:8000/cod/MusicTube.jad`.
 
 ## Direct streaming, no middleman
 
