@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31
+
+- Removed the BBOS 7.1-only `RotationListener` diagnostic for BBOS 6.0
+  compatibility.
+- Promoted the BB6-safe build as the stable release.
+- Surge.sh is now the public plain-HTTP install host.
+
 ## 0.30
 
 - New transparent metallic note logo; 80/48/32 RGBA launcher icons.

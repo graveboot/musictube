@@ -17,8 +17,6 @@ import javax.microedition.media.PlayerListener;
 import javax.microedition.media.control.VolumeControl;
 
 import net.rim.device.api.system.Display;
-import net.rim.device.api.ui.RotationListener;
-import net.rim.device.api.ui.Ui;
 import net.rim.device.api.ui.UiApplication;
 
 import musictube.core.media.Fmp4ToAdts;
@@ -107,20 +105,6 @@ public final class MusicTubeApp extends UiApplication implements PlayerListener
     {
         line("display: " + Display.getWidth() + "x" + Display.getHeight() +
             " orientation=" + Display.getOrientation());
-        try
-        {
-            Ui.getUiEngineInstance().addRotationListener(new RotationListener()
-            {
-                public void displayRotated(int direction)
-                {
-                    line("rotated: " + direction + " " + Display.getWidth() + "x" +
-                        Display.getHeight());
-                }
-            });
-        }
-        catch (Throwable ignored)
-        {
-        }
         artwork = new ArtworkLoader(this);
         home = new HomeScreen(this);
         pushScreen(home);

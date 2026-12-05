@@ -1,4 +1,4 @@
-<p align="center">
+﻿<p align="center">
   <img src="docs/images/logo.png" width="110" alt="MusicTube metallic note logo">
 </p>
 
@@ -19,12 +19,12 @@
 MusicTube searches YouTube Music, streams direct AAC audio, and plays it through
 the BlackBerry media engine.
 
-**Release 0.30** | **BBOS 7.1** | **480x360**
+**Release 0.31** | **BBOS 7.1** | **480x360**
 
 <p align="center">
-  <a href="http://musictube.surge.sh/"><b>Install MusicTube 0.30</b></a><br>
-  <sub>Open this on your phone in the native BlackBerry Browser — not Opera Mini.</sub><br>
-  <sub>Hosted by <a href="https://surge.sh">Surge.sh</a> — thank you!</sub>
+  <a href="http://musictube.surge.sh/"><b>Install MusicTube 0.31</b></a><br>
+  <sub>Open this on your phone in the native BlackBerry Browser â€” not Opera Mini.</sub><br>
+  <sub>Hosted by <a href="https://surge.sh">Surge.sh</a> â€” thank you!</sub>
 </p>
 
 ---
@@ -49,16 +49,16 @@ the BlackBerry media engine.
 | Trackpad Left/Right | Move the selection across the six buttons |
 | Trackpad Enter/click | Activate the selected button |
 | Trackpad Up | Activate seek mode |
-| Left/Right in seek mode | Seek −10s / +10s |
+| Left/Right in seek mode | Seek âˆ’10s / +10s |
 | Trackpad Down | Leave seek mode |
-| `R` / `F` | Seek −10s / +10s |
+| `R` / `F` | Seek âˆ’10s / +10s |
 | `S` | Toggle seek mode |
 | Space | Pause/resume |
 | Hardware volume keys | Handled by BBOS |
 
 ## Install
 
-**Open this on the phone in the native BlackBerry Browser — not Opera Mini:**
+**Open this on the phone in the native BlackBerry Browser â€” not Opera Mini:**
 
 **http://musictube.surge.sh/**
 
@@ -80,8 +80,8 @@ and sibling CODs; the JAD lists every sibling with its size and SHA-1. You need
 all of them.
 
 - **USB:** load all `MusicTube*.cod` files with JavaLoader.
-- **Archive:** [GitHub release v0.30](https://github.com/graveboot/musictube/releases/tag/v0.30)
-  with `MusicTube-0.30-ota.zip` and `MusicTube-0.30-http-hosting.zip`.
+- **Archive:** [GitHub release v0.31](https://github.com/graveboot/musictube/releases/tag/v0.31)
+  with `MusicTube-0.31-ota.zip` and `MusicTube-0.31-http-hosting.zip`.
 - **Local fallback:** serve the unzipped files from a PC:
 
   ```powershell
@@ -175,7 +175,7 @@ docs/                  developer and agent documentation
 
 No account, cookies or OAuth. Diagnostics are optional and go only to the PC
 address baked into the build (`-PcHost`); use `-Report $false` for a fully local
-build. Reports contain track IDs/titles, hostnames, timings and errors — never
+build. Reports contain track IDs/titles, hostnames, timings and errors â€” never
 credentials.
 
 ## License and credits
@@ -190,3 +190,4 @@ RetroTLS and the BouncyCastle fork live in this repository.
 
 MusicTube is not affiliated with YouTube, Google, BlackBerry or RIM. All
 trademarks belong to their respective owners.
+
