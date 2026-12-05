@@ -42,6 +42,12 @@ Read the uploaded `ui`, `player` and `play` reports before tagging.
 
 ## Tag and publish
 
+Publish the **JAD plus every sibling COD**. `rapc` splits one app into
+`MusicTube.cod` and `MusicTube-1.cod` … `MusicTube-11.cod`; they are parts of
+the same app, not alternative builds. The JAD references each sibling with its
+size and SHA-1. Include the OTA ZIP for convenience, but keep the individual
+JAD/CODs available for hosting.
+
 ```powershell
 git tag v0.30
 git push origin main --tags

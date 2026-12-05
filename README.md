@@ -50,6 +50,26 @@ the BlackBerry media engine.
 | Space | Pause/resume |
 | Hardware volume keys | Handled by BBOS |
 
+## Download
+
+[MusicTube 0.30 release](https://github.com/graveboot/musictube/releases/tag/v0.30)
+contains:
+
+- `MusicTube.jad`
+- `MusicTube.cod` plus 12 sibling `MusicTube-*.cod` files
+- `MusicTube-0.30-ota.zip` (all of the above)
+
+The COD files are **not alternatives**. `rapc` splits one app into a main COD
+and sibling CODs; the JAD lists every sibling with its size and SHA-1. You need
+all of them.
+
+- **OTA:** open `MusicTube.jad` in the native BlackBerry Browser. The installer
+  fetches the siblings. Host the unzipped files on a simple HTTP server with
+  correct JAD/COD MIME types — GitHub release assets are an archive, not a
+  reliable OTA endpoint.
+- **USB:** load all `MusicTube*.cod` files with JavaLoader.
+- **Manual:** use the OTA zip; do not install only `MusicTube.cod`.
+
 ## Install
 
 The build is an **unsigned** COD. You need a BBOS 7.1 device (tested on the
